@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "ERR_AUTH_INVALID_CREDENTIALS",
+    "message": "Invalid email or password.",
+    "fields": {},
+    "retryable": false,
+    "request_id": "req_000000000000"
+  }
+}
+

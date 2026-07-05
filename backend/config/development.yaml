@@ -1,0 +1,41 @@
+logger:
+  enable: true
+  pretty_backtrace: true
+  level: debug
+  format: compact
+server:
+  binding: 127.0.0.1
+  host: http://localhost
+  port: 5150
+  middlewares:
+    limit_payload:
+      enable: true
+      body_limit: 5mb
+    logger:
+      enable: true
+    catch_panic:
+      enable: true
+    timeout_request:
+      enable: true
+      timeout: 5000
+    compression:
+      enable: true
+    cors:
+      enable: true
+database:
+  uri: {{ get_env(name="DATABASE_URL", default="sqlite://data/ride_hailing.sqlite?mode=rwc") }}
+  enable_logging: true
+  connect_timeout: 5000
+  idle_timeout: 60000
+  min_connections: 1
+  max_connections: 1
+  auto_migrate: true
+  dangerously_truncate: false
+  dangerously_recreate: false
+  run_on_start: "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA mmap_size = 134217728; PRAGMA journal_size_limit = 67108864; PRAGMA cache_size = 2000; PRAGMA busy_timeout = 5000;"
+workers:
+  mode: BackgroundQueue
+auth:
+  jwt:
+    secret: {{ get_env(name="JWT_SECRET", default="replace-with-a-long-random-secret") }}
+    expiration: 3600

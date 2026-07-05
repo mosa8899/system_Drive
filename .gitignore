@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+target/
+.turbo/
+coverage/
+*.tsbuildinfo
+src-tauri/gen/
+src-tauri/target/
+vite.config.ts.timestamp-*
+
+# Database
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment
+.env*
+!.env.example
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+*.swo
+
+# IDE
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# Tauri
+src-tauri/bin/
+src-tauri/gen/
+src-tauri/target/
+
+# Backup artifacts
+backups/
+
+# Windows reserved names (phantom entries)
+nul

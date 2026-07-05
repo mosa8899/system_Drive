@@ -1,0 +1,12 @@
+{
+  "admin_login": [
+    "idle -> submitting",
+    "submitting -> authenticated",
+    "submitting -> error"
+  ],
+  "shell": [
+    "loading -> placeholder",
+    "placeholder -> hidden"
+  ]
+}
+

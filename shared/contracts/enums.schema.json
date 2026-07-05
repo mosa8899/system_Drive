@@ -1,0 +1,6 @@
+{
+  "UserRole": ["customer", "driver", "analyst", "support_agent", "fleet_operator", "admin", "super_admin"],
+  "Gender": ["male", "female"],
+  "AppRoute": ["/login", "/overview"]
+}
+
