@@ -1,0 +1,13 @@
+//! Durable-state-backed RAM projections required by contracts.md §11.
+
+mod durable_runtime_rebuilder;
+mod h3_queue_projection;
+mod runtime_projection_models;
+mod runtime_state;
+
+#[cfg(test)]
+mod runtime_rebuild_contract_tests;
+
+pub(crate) use durable_runtime_rebuilder::RuntimeStateInitializer;
+pub(crate) use runtime_projection_models::RuntimeSnapshot;
+pub(crate) use runtime_state::RuntimeState;
