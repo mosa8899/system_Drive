@@ -1,0 +1,25 @@
+﻿{
+  "name": "@system-drive/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./enums": { "types": "./dist/enums/index.d.ts", "import": "./dist/enums/index.js" },
+    "./errors": { "types": "./dist/errors/index.d.ts", "import": "./dist/errors/index.js" },
+    "./contracts": { "types": "./dist/contracts/index.d.ts", "import": "./dist/contracts/index.js" },
+    "./permissions": { "types": "./dist/permissions/index.d.ts", "import": "./dist/permissions/index.js" },
+    "./fixtures": { "types": "./dist/fixtures/index.d.ts", "import": "./dist/fixtures/index.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rimraf dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "rimraf": "^5.0.0"
+  }
+}

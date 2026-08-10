@@ -1,0 +1,17 @@
+database:
+  uri: "sqlite://db.sqlite?mode=rwc"
+  enable_logging: false
+  min_connections: 1
+  max_connections: 5
+  connect_timeout: 5000
+  idle_timeout: 30000
+  auto_migrate: false
+  dangerously_truncate: false
+  dangerously_recreate: false
+logger:
+  enable: true
+  level: "info"
+  format: "json"
+server:
+  port: 3000
+  host: "http://localhost"

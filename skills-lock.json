@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "skills": {
+    "design-system": {
+      "source": "affaan-m/ECC",
+      "sourceType": "github",
+      "skillPath": "skills/design-system/SKILL.md",
+      "computedHash": "04ba4a8436c2d2fadcbeac7bc1ca8b8434096ebb6bf724426f5c2468430477d5"
+    },
+    "docx": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/docx/SKILL.md",
+      "computedHash": "150be87ff7b18f273ad07da303adb1cf2ca21cc3e76db7a2cf0373405178a278"
+    },
+    "loco-errors": {
+      "source": "brand-it/game-smith",
+      "sourceType": "github",
+      "skillPath": ".omp/skills/loco-errors/SKILL.md",
+      "computedHash": "6246b6123a071a8da466e7676ad82538fb33d62a4262f18f7f66053f6dc1da3a"
+    },
+    "loco-models": {
+      "source": "brand-it/game-smith",
+      "sourceType": "github",
+      "skillPath": ".omp/skills/loco-models/SKILL.md",
+      "computedHash": "9de9f9a1cf55bfb932ea059de42fc689ce52c609567c4d88479aefb52bdf7886"
+    },
+    "rust-patterns": {
+      "source": "affaan-m/ECC",
+      "sourceType": "github",
+      "skillPath": "skills/rust-patterns/SKILL.md",
+      "computedHash": "8ea8d0511dd6d2260d3e49794a146ab12655e0d89fc71544699e5483a94e7230"
+    },
+    "tauri": {
+      "source": "EpicenterHQ/epicenter",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/tauri/SKILL.md",
+      "computedHash": "e71f92415644dd0e8a29f860f67e6d8c6a4d008c3b684381d0a0a3849c368588"
+    }
+  }
+}

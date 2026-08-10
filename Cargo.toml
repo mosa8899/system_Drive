@@ -1,0 +1,3 @@
+[workspace]
+members = ["backend", "backend/migration", "backend/shared-runtime"]
+resolver = "2"
