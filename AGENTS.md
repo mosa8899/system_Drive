@@ -14,14 +14,21 @@ backend/
 │   ├── lib.rs                # Library re-exports
 │   ├── app.rs                # App struct + Hooks impl
 │   ├── bootstrap/            # Initializers: WAL, super_admin seed, break policies
-│   ├── controllers/          # Auth, health, error handlers
-│   ├── domain/               # Domain logic (future phases)
+│   ├── controllers/          # Auth, health, admin ops (settings, break policies, KYC,
+│   │                         #   subscription plans, vehicle catalog, exemptions/discounts,
+│   │                         #   vehicle-change review), driver profile/documents/vehicle-change,
+│   │   │                     #   trip conversation + websocket
+│   │   └── (see controllers/map.md for the full file registry)
+│   ├── domain/               # Policy modules: KYC lifecycle, vehicle pricing/estimation,
+│   │                         #   subscription-plan catalog, trip conversation, message encryption,
+│   │                         #   subscription exemptions/discounts, vehicle-change & KYC reset
+│   │   └── (see domain/map.md for the full registry)
 │   ├── models/               # SeaORM entities + _entities/
-│   └── runtime/              # RAM projections (future phases)
+│   └── runtime/              # RAM projections + durable rebuilder
 ├── migration/
-│   ├── m01_identity_auth.rs          # users, refresh_tokens, auth_audit_log
-│   ├── m02_settings_break_policies_recovery.rs  # settings, break_policies, recovery
-│   └── m03_password_reset_tokens.rs             # hashed, single-use password reset tokens
+│   └── src/m01..m10          # identity/auth, settings+recovery, password reset, KYC,
+│                             #   vehicle catalog+pricing, trips+dispatch, conversations+payments,
+│                             #   subscriptions+mypay, support+panic+files, notifications+jobs
 ├── shared-runtime/          # Argon2id, JWT, SHA-256 helpers
 └── config/                  # Loco environment configs
 
@@ -34,20 +41,27 @@ docs/                        # contracts.md + architecture.md
 
 Each top-level app directory will have its own `Cargo.toml` wrapper in future phases.
 
-## Current Scope (Phase 1 — Complete)
-- `shared` includes all canonical enums, error catalog, permissions bitmask, auth DTOs, envelopes, and fixtures from `docs/contracts.md` §2–§4, §7, §12.
-- `backend/migration/` covers identity/auth, hashed password-reset tokens, and settings/break-policies tables from §9 with WAL mode and an opt-in super_admin seed.
-- `backend/shared-runtime/` provides Argon2id hashing, JWT issue/verify (access + refresh), and SHA-256 fingerprint helpers.
-- `backend/controllers/` implements auth (register/login/refresh/logout/session/password-reset), auth rate limits and audit records, and health (live/ready) endpoints with `StandardError` response rendering.
-- `backend/models/` defines 8 SeaORM entities matching the phase 1 ERD tables.
+## Current Scope (Phases 1–9 — In Progress)
+- Phases 1–8 implemented: shared contracts/enums/fixtures, migrations m01–m10, Argon2id/JWT runtime, auth + rate limits, health, settings/break policies with masked secrets + audit, trip conversation (REST + websocket, AES-GCM at rest, membership guards), vehicle catalog & pricing with fallback-geodesic estimates, subscription plan catalog (scoped by gender+vehicle_type with immutable price windows), driver profile/KYC lifecycle with document completeness + background-check gating.
+- Phase 9 implemented: driver subscription **exemptions** (grant/revoke with overlap guard → `ERR_EXEMPTION_ALREADY_ACTIVE`, unapproved driver → `ERR_DRIVER_NOT_APPROVED`), subscription **discount grants** (grant/expire, scope target required, `active` plan guard → `ERR_DISCOUNT_NOT_APPLICABLE`, percentage bound (0,100]), and **driver vehicle change requests** (driver list/create, one-pending guard, admin review approve/reject at `/api/v1/admin/vehicle-kyc-reset-requests/{id}/review` writing append-only `driver_vehicle_history`).
+- Paid MyPay checkout/webhook remains contract-blocked (§14); only the non-paid subscription paths are live.
 - `client-app`, `driver-app`, and `admin-dashboard` are outside this phase; Tauri apps are not yet scaffolded.
-- All auth DTOs mirror `shared/src/contracts/` exactly; no field or enum is invented outside `contracts.md`.
+- All DTOs mirror `shared/src/contracts/` exactly; no field or enum is invented outside `contracts.md`.
 
 ## Validation Targets
 - `cargo check --manifest-path backend/Cargo.toml`
 - `cargo test --manifest-path backend/Cargo.toml`
 - `cargo clippy --manifest-path backend/Cargo.toml`
 - `npm --prefix shared run build`
+
+## Mandatory Backend Test Policy
+- Every backend behavior change must include or update automated tests in the same change; a backend change is not complete until its relevant tests pass.
+- Domain rules require unit or database-backed contract tests covering happy path, authorization, invalid state/input, idempotency or concurrency where applicable, and the exact contract error code.
+- REST or WebSocket changes require an end-to-end network integration test against an isolated server process, including authentication, wire envelope, rejection behavior, and delivery only to authorized recipients.
+- Migration, entity, index, or constraint changes require a clean-SQLite migration test and at least one assertion for every new invariant.
+- Security-sensitive changes (JWT, passwords, secrets, encryption, rate limits, file access) require both success and failure-path tests; startup-required secrets must be tested as boot failures when absent or invalid.
+- Every bug fix must add a regression test that fails before the fix and passes after it. Tests must use isolated temporary data and must not depend on developer databases, ports, credentials, or network providers.
+- Before handoff, run all Validation Targets. Do not claim completion when a relevant test is skipped, flaky, or blocked; state the gap and resolve it before proceeding when possible.
 
 ## Conventions
 - Keep files focused and under roughly 300 lines when creating new modules.

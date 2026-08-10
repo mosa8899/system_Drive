@@ -2,11 +2,16 @@ use axum::routing::{get, patch, post};
 use loco_rs::controller::Routes;
 
 use super::auth;
+use super::driver_kyc_profile_management as driver_kyc;
 use super::health;
+use super::subscription_plan_catalog_management as subscription_plans;
 use super::trip_conversation;
+use super::vehicle_catalog_pricing;
 use super::{
+    admin_driver_subscription_exemptions_and_vehicle_resets as admin_subscription_ops,
     administrative_break_policy_management as break_policies,
     administrative_settings_management as settings,
+    driver_vehicle_change_requests as driver_vehicle_changes,
 };
 
 /// All application routes as Loco `Routes` collections.
@@ -16,7 +21,152 @@ pub fn all_routes() -> Vec<Routes> {
         auth_routes(),
         administrative_routes(),
         trip_conversation_routes(),
+        vehicle_catalog_pricing_routes(),
+        subscription_plan_routes(),
+        driver_kyc_routes(),
+        driver_vehicle_change_routes(),
+        admin_exemptions_discounts_and_reset_routes(),
     ]
+}
+
+pub fn driver_vehicle_change_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/driver/vehicle-change-requests",
+            get(driver_vehicle_changes::list),
+        )
+        .add(
+            "/api/v1/driver/vehicle-change-requests",
+            post(driver_vehicle_changes::create),
+        )
+}
+
+pub fn admin_exemptions_discounts_and_reset_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/admin/driver-exemptions",
+            get(admin_subscription_ops::list_exemptions),
+        )
+        .add(
+            "/api/v1/admin/driver-exemptions",
+            post(admin_subscription_ops::grant_exemption),
+        )
+        .add(
+            "/api/v1/admin/driver-exemptions/{exemption_id}/revoke",
+            post(admin_subscription_ops::revoke_exemption),
+        )
+        .add(
+            "/api/v1/admin/subscription-discounts",
+            get(admin_subscription_ops::list_discounts),
+        )
+        .add(
+            "/api/v1/admin/subscription-discounts",
+            post(admin_subscription_ops::grant_discount),
+        )
+        .add(
+            "/api/v1/admin/subscription-discounts/{discount_id}/expire",
+            post(admin_subscription_ops::expire_discount),
+        )
+        .add(
+            "/api/v1/admin/vehicle-kyc-reset-requests",
+            get(admin_subscription_ops::list_reset_requests),
+        )
+        .add(
+            "/api/v1/admin/vehicle-kyc-reset-requests/{request_id}/review",
+            post(admin_subscription_ops::review_reset_request),
+        )
+        .add(
+            "/api/v1/admin/driver-vehicle-history/{driver_id}",
+            get(admin_subscription_ops::driver_vehicle_history),
+        )
+}
+
+pub fn driver_kyc_routes() -> Routes {
+    Routes::new()
+        .add("/api/v1/driver/profile", get(driver_kyc::get_profile))
+        .add("/api/v1/driver/profile", patch(driver_kyc::update_profile))
+        .add("/api/v1/driver/documents", get(driver_kyc::list_documents))
+        .add(
+            "/api/v1/driver/documents",
+            post(driver_kyc::upload_document),
+        )
+        .add("/api/v1/driver/kyc/submit", post(driver_kyc::submit_kyc))
+        .add(
+            "/api/v1/admin/kyc/review-queue",
+            get(driver_kyc::review_queue),
+        )
+        .add(
+            "/api/v1/admin/drivers/{driver_id}/kyc/final-approval",
+            post(driver_kyc::approve),
+        )
+        .add(
+            "/api/v1/admin/drivers/{driver_id}/kyc/reject",
+            post(driver_kyc::reject),
+        )
+}
+
+pub fn subscription_plan_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/driver/subscriptions/plans",
+            get(subscription_plans::list_for_driver),
+        )
+        .add(
+            "/api/v1/admin/subscription-plans",
+            get(subscription_plans::list_admin),
+        )
+        .add(
+            "/api/v1/admin/subscription-plans",
+            post(subscription_plans::create),
+        )
+        .add(
+            "/api/v1/admin/subscription-plans/{plan_id}",
+            patch(subscription_plans::update),
+        )
+        .add(
+            "/api/v1/admin/subscription-plans/{plan_id}/disable",
+            post(subscription_plans::disable),
+        )
+}
+
+pub fn vehicle_catalog_pricing_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/customer/trips/estimate",
+            post(vehicle_catalog_pricing::estimate_trip),
+        )
+        .add(
+            "/api/v1/admin/vehicle-types",
+            get(vehicle_catalog_pricing::list_vehicle_types),
+        )
+        .add(
+            "/api/v1/admin/vehicle-types",
+            post(vehicle_catalog_pricing::create_vehicle_type),
+        )
+        .add(
+            "/api/v1/admin/vehicle-types/{vehicle_type_id}",
+            patch(vehicle_catalog_pricing::update_vehicle_type),
+        )
+        .add(
+            "/api/v1/admin/vehicle-types/{vehicle_type_id}/disable",
+            post(vehicle_catalog_pricing::disable_vehicle_type),
+        )
+        .add(
+            "/api/v1/admin/promotions",
+            get(vehicle_catalog_pricing::list_promotions),
+        )
+        .add(
+            "/api/v1/admin/promotions",
+            post(vehicle_catalog_pricing::create_promotion),
+        )
+        .add(
+            "/api/v1/admin/promotions/{promotion_id}",
+            patch(vehicle_catalog_pricing::update_promotion),
+        )
+        .add(
+            "/api/v1/admin/promotions/{promotion_id}/disable",
+            post(vehicle_catalog_pricing::disable_promotion),
+        )
 }
 
 pub fn trip_conversation_routes() -> Routes {

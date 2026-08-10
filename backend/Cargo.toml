@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 loco-rs = "0.16"
+dotenvy = "0.15"
 system-drive-migration = { path = "migration" }
 axum = { version = "0.8", features = ["ws"] }
 tower = "0.4"
@@ -42,12 +43,17 @@ base64 = "0.22"
 futures-util = "0.3"
 async-channel = "2"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls"] }
+rust_decimal = { version = "1", features = ["serde"] }
+h3o = "0.7"
 
 [dependencies.shared-runtime]
 path = "shared-runtime"
 
 [dev-dependencies]
 serial_test = "3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tempfile = "3"
+tokio-tungstenite = "0.29"
 
 [profile.release]
 lto = "thin"

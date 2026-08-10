@@ -1,8 +1,6 @@
 use std::collections::HashSet;
 
-use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use chrono::{Duration, Utc};
+use chrono::Utc;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait,
     QueryFilter, QueryOrder, Set, TransactionTrait,
@@ -16,10 +14,14 @@ use crate::{
         auth::authentication_security_and_password_recovery::AuthenticatedUser,
         error::StandardError,
     },
-    models::_entities::{
-        auth_audit_log, drivers, system_settings, trip_conversations, trip_messages, trips,
+    domain::trip_conversation_membership_and_lifecycle::{
+        authorize_participant, ensure_conversation,
     },
+    domain::trip_message_aes_gcm_encryption::TripMessageCipher,
+    models::_entities::{auth_audit_log, trip_conversations, trip_messages},
 };
+
+const MAX_WRITE_RETRIES: usize = 3;
 
 #[derive(Debug, serde::Deserialize)]
 pub struct TripMessageCreateRequest {
@@ -59,14 +61,22 @@ pub struct TripConversationReadResponse {
     pub messages: Vec<TripMessageDto>,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct TripMessageSendOutcome {
+    pub message: TripMessageDto,
+    pub recipients: HashSet<String>,
+    pub inserted: bool,
+}
+
 pub(crate) async fn read_or_create(
     db: &DatabaseConnection,
+    cipher: &TripMessageCipher,
     actor: &AuthenticatedUser,
     trip_id: &str,
 ) -> Result<TripConversationReadResponse, StandardError> {
     let transaction = db.begin().await.map_err(database_error)?;
-    let trip = authorize_participant(&transaction, actor, trip_id).await?;
-    let conversation = ensure_conversation(&transaction, &trip).await?;
+    let authorized = authorize_participant(&transaction, actor, trip_id).await?;
+    let conversation = ensure_conversation(&transaction, &authorized.trip).await?;
     let messages = trip_messages::Entity::find()
         .filter(trip_messages::Column::ConversationId.eq(&conversation.id))
         .order_by_asc(trip_messages::Column::SequenceNumber)
@@ -74,7 +84,7 @@ pub(crate) async fn read_or_create(
         .await
         .map_err(database_error)?
         .into_iter()
-        .map(to_message_dto)
+        .map(|message| to_message_dto(cipher, message))
         .collect::<Result<Vec<_>, _>>()?;
     transaction.commit().await.map_err(database_error)?;
     Ok(TripConversationReadResponse {
@@ -85,10 +95,155 @@ pub(crate) async fn read_or_create(
 
 pub(crate) async fn send(
     db: &DatabaseConnection,
+    cipher: &TripMessageCipher,
     actor: &AuthenticatedUser,
     trip_id: &str,
     request: TripMessageCreateRequest,
-) -> Result<TripMessageDto, StandardError> {
+) -> Result<TripMessageSendOutcome, StandardError> {
+    validate_message_request(&request)?;
+    for attempt in 0..MAX_WRITE_RETRIES {
+        match send_once(db, cipher, actor, trip_id, &request).await {
+            Ok(outcome) => return Ok(outcome),
+            Err(error) if attempt + 1 < MAX_WRITE_RETRIES && is_retryable_write_error(&error) => {
+                tokio::task::yield_now().await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(StandardError::Conflict(
+        "ERR_MESSAGE_SEQUENCE_CONFLICT".into(),
+    ))
+}
+
+async fn send_once(
+    db: &DatabaseConnection,
+    cipher: &TripMessageCipher,
+    actor: &AuthenticatedUser,
+    trip_id: &str,
+    request: &TripMessageCreateRequest,
+) -> Result<TripMessageSendOutcome, StandardError> {
+    let transaction = db.begin().await.map_err(database_error)?;
+    let authorized = authorize_participant(&transaction, actor, trip_id).await?;
+    let conversation = ensure_conversation(&transaction, &authorized.trip).await?;
+    if conversation.state != "active" {
+        transaction.commit().await.map_err(database_error)?;
+        return Err(StandardError::Conflict("ERR_MESSAGE_INVALID_STATE".into()));
+    }
+    let recipients = authorized
+        .recipients
+        .ok_or_else(|| StandardError::Conflict("ERR_CONVERSATION_NOT_AVAILABLE".into()))?;
+    validate_parent_message_id(
+        &transaction,
+        &conversation.id,
+        request.parent_message_id.as_deref(),
+    )
+    .await?;
+    if let Some(existing) =
+        find_by_client_message_id(&transaction, trip_id, &request.client_message_id).await?
+    {
+        if existing.sender_id != actor.id {
+            return Err(StandardError::Conflict(
+                "ERR_MESSAGE_SEQUENCE_CONFLICT".into(),
+            ));
+        }
+        let message = to_message_dto(cipher, existing)?;
+        transaction.commit().await.map_err(database_error)?;
+        return Ok(TripMessageSendOutcome {
+            message,
+            recipients,
+            inserted: false,
+        });
+    }
+    let sequence_number = next_sequence_number(&transaction, &conversation.id).await?;
+    let now = Utc::now().naive_utc();
+    let message = trip_messages::ActiveModel {
+        id: Set(Uuid::new_v4().to_string()),
+        trip_id: Set(authorized.trip.id.clone()),
+        conversation_id: Set(conversation.id),
+        sequence_number: Set(sequence_number),
+        message_id: Set(Uuid::new_v4().to_string()),
+        client_message_id: Set(Some(request.client_message_id.clone())),
+        sender_id: Set(actor.id.clone()),
+        sender_role: Set(actor.role.clone()),
+        body_ciphertext: Set(cipher.encrypt(&request.body, request.parent_message_id.as_deref())?),
+        body_sha256: Set(hex::encode(Sha256::digest(request.body.as_bytes()))),
+        delivered_at: Set(None),
+        read_at: Set(None),
+        created_at: Set(now.to_string()),
+    }
+    .insert(&transaction)
+    .await
+    .map_err(database_error)?;
+    record_message_audit(
+        &transaction,
+        actor,
+        &authorized.trip.id,
+        &message.message_id,
+        now,
+    )
+    .await?;
+    let message = to_message_dto(cipher, message)?;
+    transaction.commit().await.map_err(database_error)?;
+    Ok(TripMessageSendOutcome {
+        message,
+        recipients,
+        inserted: true,
+    })
+}
+
+async fn find_by_client_message_id(
+    tx: &DatabaseTransaction,
+    trip_id: &str,
+    client_message_id: &str,
+) -> Result<Option<trip_messages::Model>, StandardError> {
+    trip_messages::Entity::find()
+        .filter(trip_messages::Column::TripId.eq(trip_id))
+        .filter(trip_messages::Column::ClientMessageId.eq(client_message_id))
+        .one(tx)
+        .await
+        .map_err(database_error)
+}
+
+async fn next_sequence_number(
+    tx: &DatabaseTransaction,
+    conversation_id: &str,
+) -> Result<i32, StandardError> {
+    Ok(trip_messages::Entity::find()
+        .filter(trip_messages::Column::ConversationId.eq(conversation_id))
+        .order_by_desc(trip_messages::Column::SequenceNumber)
+        .one(tx)
+        .await
+        .map_err(database_error)?
+        .map(|message| message.sequence_number.saturating_add(1))
+        .unwrap_or(1))
+}
+
+async fn record_message_audit(
+    tx: &DatabaseTransaction,
+    actor: &AuthenticatedUser,
+    trip_id: &str,
+    message_id: &str,
+    created_at: chrono::NaiveDateTime,
+) -> Result<(), StandardError> {
+    auth_audit_log::ActiveModel {
+        user_id: Set(Some(actor.id.clone())),
+        action: Set("trip_message_created".into()),
+        ip_address: Set(String::new()),
+        user_agent: Set(String::new()),
+        request_id: Set(Uuid::new_v4().to_string()),
+        payload_json: Set(
+            serde_json::json!({"trip_id": trip_id, "message_id": message_id}).to_string(),
+        ),
+        created_at: Set(created_at),
+        ..Default::default()
+    }
+    .insert(tx)
+    .await
+    .map_err(database_error)?;
+    Ok(())
+}
+
+fn validate_message_request(request: &TripMessageCreateRequest) -> Result<(), StandardError> {
     if request.body.trim().is_empty()
         || request.body.chars().count() > 2_000
         || request.client_message_id.trim().is_empty()
@@ -97,191 +252,36 @@ pub(crate) async fn send(
             "message body and client_message_id are required".into(),
         ));
     }
-    let transaction = db.begin().await.map_err(database_error)?;
-    let trip = authorize_participant(&transaction, actor, trip_id).await?;
-    let conversation = ensure_conversation(&transaction, &trip).await?;
-    if conversation.state != "active" {
-        return Err(StandardError::Conflict("ERR_MESSAGE_INVALID_STATE".into()));
-    }
-    if let Some(existing) = trip_messages::Entity::find()
-        .filter(trip_messages::Column::TripId.eq(trip_id))
-        .filter(trip_messages::Column::ClientMessageId.eq(&request.client_message_id))
-        .one(&transaction)
-        .await
-        .map_err(database_error)?
-    {
-        let response = to_message_dto(existing)?;
-        transaction.commit().await.map_err(database_error)?;
-        return Ok(response);
-    }
-    let next_sequence = trip_messages::Entity::find()
-        .filter(trip_messages::Column::ConversationId.eq(&conversation.id))
-        .order_by_desc(trip_messages::Column::SequenceNumber)
-        .one(&transaction)
-        .await
-        .map_err(database_error)?
-        .map(|message| message.sequence_number.saturating_add(1))
-        .unwrap_or(1);
-    let now = Utc::now().naive_utc();
-    let message_id = Uuid::new_v4().to_string();
-    let encrypted = encrypt_message(&request.body)?;
-    let digest = hex::encode(Sha256::digest(request.body.as_bytes()));
-    let message = trip_messages::ActiveModel {
-        id: Set(Uuid::new_v4().to_string()),
-        trip_id: Set(trip.id.clone()),
-        conversation_id: Set(conversation.id.clone()),
-        sequence_number: Set(next_sequence),
-        message_id: Set(message_id),
-        client_message_id: Set(Some(request.client_message_id)),
-        sender_id: Set(actor.id.clone()),
-        sender_role: Set(actor.role.clone()),
-        body_ciphertext: Set(encrypted),
-        body_sha256: Set(digest),
-        delivered_at: Set(None),
-        read_at: Set(None),
-        created_at: Set(now.to_string()),
-    }
-    .insert(&transaction)
-    .await
-    .map_err(database_error)?;
-    auth_audit_log::ActiveModel {
-        user_id: Set(Some(actor.id.clone())),
-        action: Set("trip_message_created".into()),
-        ip_address: Set(String::new()),
-        user_agent: Set(String::new()),
-        request_id: Set(Uuid::new_v4().to_string()),
-        payload_json: Set(
-            serde_json::json!({"trip_id": trip.id, "message_id": message.message_id}).to_string(),
-        ),
-        created_at: Set(now),
-        ..Default::default()
-    }
-    .insert(&transaction)
-    .await
-    .map_err(database_error)?;
-    let response = to_message_dto(message)?;
-    transaction.commit().await.map_err(database_error)?;
-    Ok(response)
-}
-
-#[allow(dead_code)] // Invoked by the trip lifecycle when that phase lands.
-pub(crate) async fn freeze_for_trip_end(
-    db: &DatabaseConnection,
-    trip_id: &str,
-) -> Result<(), StandardError> {
-    let Some(conversation) = trip_conversations::Entity::find()
-        .filter(trip_conversations::Column::TripId.eq(trip_id))
-        .one(db)
-        .await
-        .map_err(database_error)?
-    else {
-        return Ok(());
-    };
-    if conversation.state != "active" {
-        return Ok(());
-    }
-    let retention_days = system_settings::Entity::find_by_id("conversation_retention_days")
-        .one(db)
-        .await
-        .map_err(database_error)?
-        .and_then(|setting| serde_json::from_str::<i64>(&setting.value_json).ok())
-        .filter(|days| *days > 0)
-        .unwrap_or(30);
-    let now = Utc::now().naive_utc();
-    let mut active: trip_conversations::ActiveModel = conversation.into();
-    active.state = Set("frozen".into());
-    active.frozen_at = Set(Some(now.to_string()));
-    active.retention_until = Set(Some((now + Duration::days(retention_days)).to_string()));
-    active.updated_at = Set(now.to_string());
-    active.update(db).await.map_err(database_error)?;
     Ok(())
 }
 
-pub(crate) async fn participant_user_ids(
-    db: &DatabaseConnection,
-    trip_id: &str,
-) -> Result<HashSet<String>, StandardError> {
-    let trip = trips::Entity::find_by_id(trip_id)
-        .one(db)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(|| StandardError::NotFound("trip not found".into()))?;
-    let driver_id = trip
-        .driver_id
-        .ok_or_else(|| StandardError::Conflict("ERR_CONVERSATION_NOT_AVAILABLE".into()))?;
-    let driver = drivers::Entity::find_by_id(driver_id)
-        .one(db)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(|| StandardError::Conflict("ERR_CONVERSATION_NOT_AVAILABLE".into()))?;
-    Ok([trip.customer_id, driver.user_id].into_iter().collect())
-}
-
-async fn authorize_participant(
+async fn validate_parent_message_id(
     tx: &DatabaseTransaction,
-    actor: &AuthenticatedUser,
-    trip_id: &str,
-) -> Result<trips::Model, StandardError> {
-    let trip = trips::Entity::find_by_id(trip_id)
-        .one(tx)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(|| StandardError::NotFound("trip not found".into()))?;
-    let is_customer = actor.role == "customer" && trip.customer_id == actor.id;
-    let is_driver = if actor.role == "driver" {
-        drivers::Entity::find()
-            .filter(drivers::Column::UserId.eq(&actor.id))
-            .one(tx)
-            .await
-            .map_err(database_error)?
-            .is_some_and(|driver| trip.driver_id.as_deref() == Some(driver.id.as_str()))
-    } else {
-        false
+    conversation_id: &str,
+    parent_message_id: Option<&str>,
+) -> Result<(), StandardError> {
+    let Some(parent_message_id) = parent_message_id else {
+        return Ok(());
     };
-    if !is_customer && !is_driver {
-        return Err(StandardError::Forbidden(
-            "ERR_CONVERSATION_FORBIDDEN".into(),
-        ));
-    }
-    Ok(trip)
-}
-
-async fn ensure_conversation(
-    tx: &DatabaseTransaction,
-    trip: &trips::Model,
-) -> Result<trip_conversations::Model, StandardError> {
-    if let Some(conversation) = trip_conversations::Entity::find()
-        .filter(trip_conversations::Column::TripId.eq(&trip.id))
+    let parent_exists = trip_messages::Entity::find()
+        .filter(trip_messages::Column::ConversationId.eq(conversation_id))
+        .filter(trip_messages::Column::MessageId.eq(parent_message_id))
         .one(tx)
         .await
         .map_err(database_error)?
-    {
-        return Ok(conversation);
+        .is_some();
+    if parent_exists {
+        Ok(())
+    } else {
+        Err(StandardError::BadRequest(
+            "parent_message_id must reference a message in this conversation".into(),
+        ))
     }
-    if !matches!(
-        trip.trip_state.as_str(),
-        "driver_assigned" | "arrived" | "in_progress"
-    ) || trip.driver_id.is_none()
-    {
-        return Err(StandardError::Conflict(
-            "ERR_CONVERSATION_NOT_AVAILABLE".into(),
-        ));
-    }
-    let now = Utc::now().naive_utc().to_string();
-    trip_conversations::ActiveModel {
-        id: Set(Uuid::new_v4().to_string()),
-        trip_id: Set(trip.id.clone()),
-        state: Set("active".into()),
-        frozen_at: Set(None),
-        retention_until: Set(None),
-        created_at: Set(now.clone()),
-        updated_at: Set(now),
-    }
-    .insert(tx)
-    .await
-    .map_err(database_error)
 }
 
+fn is_retryable_write_error(error: &StandardError) -> bool {
+    matches!(error, StandardError::InternalServerError(message) if ["database is locked", "database is busy", "UNIQUE constraint failed"].iter().any(|needle| message.contains(needle)))
+}
 fn to_conversation_dto(model: trip_conversations::Model) -> TripConversationDto {
     TripConversationDto {
         id: model.id,
@@ -293,7 +293,10 @@ fn to_conversation_dto(model: trip_conversations::Model) -> TripConversationDto 
         updated_at: model.updated_at,
     }
 }
-fn to_message_dto(model: trip_messages::Model) -> Result<TripMessageDto, StandardError> {
+fn to_message_dto(
+    cipher: &TripMessageCipher,
+    model: trip_messages::Model,
+) -> Result<TripMessageDto, StandardError> {
     Ok(TripMessageDto {
         message_id: model.message_id,
         client_message_id: model.client_message_id,
@@ -301,7 +304,7 @@ fn to_message_dto(model: trip_messages::Model) -> Result<TripMessageDto, Standar
         sequence_number: model.sequence_number,
         sender_id: model.sender_id,
         sender_role: model.sender_role,
-        body: decrypt_message(&model.body_ciphertext)?,
+        body: cipher.decrypt_body(&model.body_ciphertext)?,
         sent_at: model.created_at,
         delivered_at: model.delivered_at,
         read_at: model.read_at,
@@ -309,66 +312,4 @@ fn to_message_dto(model: trip_messages::Model) -> Result<TripMessageDto, Standar
 }
 fn database_error(error: sea_orm::DbErr) -> StandardError {
     StandardError::InternalServerError(format!("trip conversation database failure: {error}"))
-}
-
-fn chat_cipher() -> Result<Aes256Gcm, StandardError> {
-    let encoded = std::env::var("CHAT_ENCRYPTION_KEY").map_err(|_| {
-        StandardError::InternalServerError("CHAT_ENCRYPTION_KEY is required".into())
-    })?;
-    let key = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| {
-        StandardError::InternalServerError("CHAT_ENCRYPTION_KEY must be base64url encoded".into())
-    })?;
-    Aes256Gcm::new_from_slice(&key).map_err(|_| {
-        StandardError::InternalServerError("CHAT_ENCRYPTION_KEY must decode to 32 bytes".into())
-    })
-}
-fn encrypt_message(body: &str) -> Result<String, StandardError> {
-    let cipher = chat_cipher()?;
-    let nonce_source = Uuid::new_v4();
-    let nonce = &nonce_source.as_bytes()[..12];
-    let encrypted = cipher
-        .encrypt(Nonce::from_slice(nonce), body.as_bytes())
-        .map_err(|_| StandardError::InternalServerError("encrypt trip message".into()))?;
-    Ok(format!(
-        "v1.{}.{}",
-        URL_SAFE_NO_PAD.encode(nonce),
-        URL_SAFE_NO_PAD.encode(encrypted)
-    ))
-}
-fn decrypt_message(value: &str) -> Result<String, StandardError> {
-    let mut pieces = value.split('.');
-    let (Some("v1"), Some(nonce), Some(ciphertext), None) =
-        (pieces.next(), pieces.next(), pieces.next(), pieces.next())
-    else {
-        return Err(StandardError::InternalServerError(
-            "unsupported trip message ciphertext".into(),
-        ));
-    };
-    let nonce = URL_SAFE_NO_PAD
-        .decode(nonce)
-        .map_err(|_| StandardError::InternalServerError("invalid trip message nonce".into()))?;
-    let ciphertext = URL_SAFE_NO_PAD.decode(ciphertext).map_err(|_| {
-        StandardError::InternalServerError("invalid trip message ciphertext".into())
-    })?;
-    let cleartext = chat_cipher()?
-        .decrypt(Nonce::from_slice(&nonce), ciphertext.as_ref())
-        .map_err(|_| StandardError::InternalServerError("decrypt trip message".into()))?;
-    String::from_utf8(cleartext)
-        .map_err(|_| StandardError::InternalServerError("trip message is not utf-8".into()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn encrypted_message_never_contains_plaintext_and_roundtrips() {
-        std::env::set_var("CHAT_ENCRYPTION_KEY", URL_SAFE_NO_PAD.encode([42_u8; 32]));
-        let ciphertext = encrypt_message("private trip message").expect("encrypt");
-        assert!(!ciphertext.contains("private trip message"));
-        assert_eq!(
-            decrypt_message(&ciphertext).expect("decrypt"),
-            "private trip message"
-        );
-    }
 }

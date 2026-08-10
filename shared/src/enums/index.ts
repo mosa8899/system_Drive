@@ -113,6 +113,16 @@ export type FileObjectKind =
   | 'panic_attachment'
   | 'admin_evidence';
 
+export type DriverKycDocumentType =
+  | 'national_id'
+  | 'driver_license'
+  | 'vehicle_registration'
+  | 'vehicle_insurance'
+  | 'vehicle_inspection'
+  | 'criminal_record_certificate'
+  | 'profile_photo'
+  | 'vehicle_photo';
+
 export type FileScanState = 'pending' | 'clean' | 'rejected' | 'quarantined';
 
 export type FileRetentionClass =

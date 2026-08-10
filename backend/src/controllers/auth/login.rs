@@ -5,6 +5,7 @@ use chrono::Utc;
 use loco_rs::app::AppContext;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, EntityTrait, IntoActiveModel, QueryFilter, Set,
+    TransactionTrait,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -17,7 +18,7 @@ use system_drive_shared_runtime::{
 use super::super::error::StandardError;
 use super::authentication_security_and_password_recovery as security;
 use super::dto::*;
-use crate::models::_entities::{refresh_tokens, users};
+use crate::models::_entities::{drivers, refresh_tokens, users, vehicle_types};
 
 struct NewUser<'a> {
     id: &'a str,
@@ -247,22 +248,95 @@ pub async fn register_driver(
         return Err(StandardError::BadRequest("passwords do not match".into()));
     }
     check_existing(&ctx, &body.email, &body.primary_phone).await?;
+    if !matches!(body.gender.as_str(), "male" | "female") {
+        return Err(StandardError::BadRequest(
+            "gender must be male or female".into(),
+        ));
+    }
+    if body.full_name.trim().is_empty()
+        || body.secondary_phone.trim().is_empty()
+        || body.secondary_phone_network.trim().is_empty()
+        || body.vehicle_plate_number.trim().is_empty()
+        || body.vehicle_brand.trim().is_empty()
+        || body.vehicle_model.trim().is_empty()
+        || body.vehicle_color.trim().is_empty()
+    {
+        return Err(StandardError::BadRequest(
+            "driver registration fields must not be blank".into(),
+        ));
+    }
+    if vehicle_types::Entity::find_by_id(&body.vehicle_type_id)
+        .one(&ctx.db)
+        .await
+        .map_err(|error| StandardError::InternalServerError(format!("find vehicle type: {error}")))?
+        .is_none_or(|vehicle| vehicle.status != "active")
+    {
+        return Err(StandardError::BadRequest(
+            "vehicle_type_id must reference an active vehicle type".into(),
+        ));
+    }
     let user_id = Uuid::new_v4().to_string();
-    create_user_row(
-        &ctx,
-        NewUser {
-            id: &user_id,
-            role: "driver",
-            gender: &body.gender,
-            email: &body.email,
-            phone: &body.primary_phone,
-            phone_network: &body.primary_phone_network,
-            full_name: &body.full_name,
-            password: &body.password,
-            permissions_mask: 0,
-        },
-    )
-    .await?;
+    let password_hash = hash_password(&body.password)
+        .map_err(|error| StandardError::InternalServerError(format!("hash password: {error}")))?;
+    let tx = ctx.db.begin().await.map_err(|error| {
+        StandardError::InternalServerError(format!("begin driver registration: {error}"))
+    })?;
+    let now = Utc::now().to_rfc3339();
+    users::ActiveModel {
+        id: Set(user_id.clone()),
+        role: Set("driver".into()),
+        permissions_mask: Set(0),
+        gender: Set(body.gender.clone()),
+        full_name: Set(body.full_name.trim().into()),
+        email: Set(body.email.trim().into()),
+        phone: Set(body.primary_phone.trim().into()),
+        phone_network: Set(body.primary_phone_network.trim().into()),
+        password_hash: Set(password_hash),
+        token_version: Set(0),
+        status: Set("active".into()),
+        created_at: Set(Utc::now().naive_utc()),
+        updated_at: Set(Utc::now().naive_utc()),
+    }
+    .insert(&tx)
+    .await
+    .map_err(|error| {
+        StandardError::Conflict(format!("driver registration user write failed: {error}"))
+    })?;
+    drivers::ActiveModel {
+        id: Set(Uuid::new_v4().to_string()),
+        user_id: Set(user_id.clone()),
+        gender: Set(body.gender.clone()),
+        birth_date: Set(body.birth_date.clone()),
+        secondary_phone: Set(body.secondary_phone.trim().into()),
+        secondary_phone_network: Set(body.secondary_phone_network.trim().into()),
+        vehicle_type_id: Set(body.vehicle_type_id.clone()),
+        vehicle_plate_number: Set(body.vehicle_plate_number.trim().into()),
+        vehicle_brand: Set(body.vehicle_brand.trim().into()),
+        vehicle_model: Set(body.vehicle_model.trim().into()),
+        vehicle_color: Set(body.vehicle_color.trim().into()),
+        driver_state: Set("offline".into()),
+        kyc_state: Set("documents_pending".into()),
+        is_suspended: Set(false),
+        final_approved_at: Set(None),
+        current_subscription_id: Set(None),
+        active_h3_cell_8: Set(None),
+        queue_joined_at: Set(None),
+        last_cell_changed_at: Set(None),
+        last_assigned_at: Set(None),
+        break_state: Set("none".into()),
+        break_kind: Set(None),
+        heartbeat_at: Set(None),
+        created_at: Set(now.clone()),
+        updated_at: Set(now),
+    }
+    .insert(&tx)
+    .await
+    .map_err(|error| {
+        StandardError::Conflict(format!("driver registration profile write failed: {error}"))
+    })?;
+    tx.commit().await.map_err(|error| {
+        StandardError::InternalServerError(format!("commit driver registration: {error}"))
+    })?;
     security::record_auth_event(
         &ctx,
         &headers,

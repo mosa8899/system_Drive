@@ -259,8 +259,19 @@
 | `PushDeviceRegistrationRequestDTO` | `platform`, `provider`, `device_token`, `locale` | `device_name`, `app_version` |
 | `FileUploadCreateRequestDTO` | `kind`, `mime_type`, `size_bytes`, `sha256`, `context_type` | `context_id` |
 | `FileSignedAccessRequestDTO` | `purpose` | `expires_in_seconds` |
+| `AdminVehicleTypeUpsertRequestDTO` | `code`, `title`, `sort_order`, `pricing_cards`, `reason` | `generate_default_plans` |
+| `AdminPromotionUpsertRequestDTO` | `code`, `title`, `starts_at`, `ends_at`, `discount_type`, `discount_value`, `reason` | `currency`, `vehicle_type_id`, `gender` |
+| `AdminSubscriptionPlanUpsertRequestDTO` | `code`, `gender`, `vehicle_type_id`, `duration`, `renewal_policy`, `price`, `reason` | none |
+
+`AdminVehicleTypeUpsertRequestDTO.pricing_cards` is a non-empty list. Each item contains `gender`, `base_fare`, `per_km`, `per_minute`, `min_fare`, `waiting_grace_minutes`, `waiting_per_minute_fare`, `currency`, and optional `valid_from`. Money values are decimal strings, never floating-point numbers. `generate_default_plans` defaults to `false`; when true, the caller must also hold `MANAGE_SUBSCRIPTION_PLANS` and the service creates the contract's default subscription plans and zero-priced draft prices atomically for later administrative pricing.
+
+`AdminPromotionUpsertRequestDTO.discount_type` is `percentage` or `fixed_amount`. A percentage is in `(0, 100]`; a fixed amount requires `currency`, which must match the trip pricing card currency. `starts_at` must precede `ends_at`; promo codes are canonicalized to uppercase.
+
+`AdminSubscriptionPlanUpsertRequestDTO.duration` is `monthly`, `semi_annual`, or `annual`; `renewal_policy` is `manual` or `automatic`. Its `price` contains decimal-string `amount`, three-letter `currency`, and optional RFC3339 `effective_from`/`effective_to`. A price window may not be negative or overlap another price of the same plan. Updating a plan creates a new price record and closes the preceding active window atomically; disabling a plan immediately makes it unavailable to drivers.
 
 `CustomerTripRatingCreateRequestDTO.rating` value range is 1..5.
+
+`DriverDocumentUploadRequestDTO.document_type` is exactly one of `national_id`, `driver_license`, `vehicle_registration`, `vehicle_insurance`, `vehicle_inspection`, `criminal_record_certificate`, `profile_photo`, or `vehicle_photo`. A driver must submit one current document of every type before KYC enters `under_review`.
 `AdminVehicleKycResetRequestDTO.status` accepts `approved` or `rejected` only and the route operates on `driver_vehicle_change_requests.id`.
 `CustomerTripPaymentAnswerRequestDTO.external_ref_id` and `proof_image_ref` are required when `settlement_method` is `onepay` or `local_transfer`.
 `DriverStatusUpdateRequestDTO.break_kind` is required when `status = on_break` and ignored for other status values.
@@ -422,6 +433,8 @@
 | POST | `/api/files/{file_ref}/signed-access` | `files.createSignedAccess` | bearer | `FileSignedAccessRequestDTO` | `FileSignedAccessResponseDTO` |
 
 ## 6) WebSocket Contracts
+
+اتصال WebSocket المعتمد هو `GET /api/v1/ws?protocol_version=1` مع bearer token صالح في ترويسة `Authorization` أثناء الترقية.
 
 ### 6.1 Envelope
 

@@ -10,11 +10,15 @@ pub enum StandardError {
     #[error("{0}")]
     NotFound(String),
     #[error("{0}")]
+    NotFoundCode(String),
+    #[error("{0}")]
     BadRequest(String),
     #[error("{0}")]
     Unauthorized(String),
     #[error("{0}")]
     Forbidden(String),
+    #[error("{0}")]
+    ForbiddenCode(String),
     #[error("{0}")]
     Conflict(String),
     #[error("{code}")]
@@ -104,6 +108,13 @@ impl axum::response::IntoResponse for StandardError {
                     None,
                 )
             }
+            Self::NotFoundCode(code) => (
+                code.as_str(),
+                "requested resource is not available",
+                false,
+                axum::http::StatusCode::NOT_FOUND,
+                None,
+            ),
             Self::BadRequest(msg) => {
                 tracing::warn!(error.msg = %msg, "StandardError::BadRequest");
                 (
@@ -134,6 +145,13 @@ impl axum::response::IntoResponse for StandardError {
                     None,
                 )
             }
+            Self::ForbiddenCode(code) => (
+                code.as_str(),
+                "request is not permitted for this conversation",
+                false,
+                axum::http::StatusCode::FORBIDDEN,
+                None,
+            ),
             Self::Conflict(code) => (
                 code.as_str(),
                 "request conflicts with existing state",
