@@ -687,6 +687,127 @@ async fn seed(database: &DatabaseConnection) {
 }
 
 #[tokio::test]
+async fn subscription_day_credits_and_active_read_enforce_the_contract() {
+    let server = TestServer::start().await;
+    let customer = access_token(CUSTOMER_ID, "customer");
+    let driver = access_token(DRIVER_ID, "driver");
+    let super_admin = access_token("super-user", "super_admin");
+
+    // Permission guard: a customer cannot grant day credits.
+    let forbidden = server
+        .post(
+            "/api/v1/admin/drivers/driver-record/subscription-day-credits",
+            &customer,
+            serde_json::json!({"days_credited": 3, "reason": "blocked"}),
+        )
+        .await;
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    // Without a subscription or active exemption, the driver gets 404.
+    let no_subscription = server.get("/api/v1/driver/subscriptions/active", &driver).await;
+    assert_eq!(no_subscription.status(), StatusCode::NOT_FOUND);
+
+    // A trip_id without a dispute ticket is rejected with the canonical code.
+    let no_dispute = server
+        .post(
+            "/api/v1/admin/drivers/driver-record/subscription-day-credits",
+            &super_admin,
+            serde_json::json!({"trip_id": "trip-1", "days_credited": 3, "reason": "unresolved trip"}),
+        )
+        .await;
+    assert_eq!(no_dispute.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(error_code(no_dispute).await, "ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP");
+
+    // Zero/negative days are invalid.
+    let invalid_days = server
+        .post(
+            "/api/v1/admin/drivers/driver-record/subscription-day-credits",
+            &super_admin,
+            serde_json::json!({"days_credited": 0, "reason": "invalid"}),
+        )
+        .await;
+    assert_eq!(invalid_days.status(), StatusCode::BAD_REQUEST);
+
+    // Without a subscription row, credits stay pending (no applied_at).
+    let granted = server
+        .post(
+            "/api/v1/admin/drivers/driver-record/subscription-day-credits",
+            &super_admin,
+            serde_json::json!({"days_credited": 10, "reason": "promo compensation"}),
+        )
+        .await;
+    assert_eq!(granted.status(), StatusCode::OK);
+    let granted_json = granted.json::<serde_json::Value>().await.expect("grant json");
+    assert_eq!(granted_json["data"]["days_credited"], 10);
+    assert!(granted_json["data"]["applied_at"].is_null());
+
+    // Attach an active subscription; a later credit extends its ends_at.
+    let future_end = (Utc::now() + ChronoDuration::days(15)).to_rfc3339();
+    execute(&server.database, "INSERT INTO subscription_plans (id, code, gender, vehicle_type_id, duration, status, renewal_policy, created_at, updated_at) VALUES ('plan-1','plan-female-1','female','vehicle','monthly','active','manual','2026-01-01T00:00:00','2026-01-01T00:00:00')").await;
+    execute(&server.database, &format!(
+        "INSERT INTO driver_subscriptions (id, driver_id, plan_id, subscription_state, starts_at, ends_at, checkout_currency, checkout_amount, created_at, updated_at) VALUES ('sub-1','driver-record','plan-1','active','2026-01-01T00:00:00','{future_end}','LYD','12.000','2026-01-01T00:00:00','2026-01-01T00:00:00')"
+    )).await;
+    let active = server.get("/api/v1/driver/subscriptions/active", &driver).await;
+    assert_eq!(active.status(), StatusCode::OK);
+    assert_eq!(active.json::<serde_json::Value>().await.expect("active json")["data"]["subscription_state"], "active");
+
+    let applied = server
+        .post(
+            "/api/v1/admin/drivers/driver-record/subscription-day-credits",
+            &super_admin,
+            serde_json::json!({"days_credited": 5, "reason": "dispute compensation"}),
+        )
+        .await;
+    assert_eq!(applied.status(), StatusCode::OK);
+    let applied_json = applied.json::<serde_json::Value>().await.expect("applied json");
+    assert!(applied_json["data"]["applied_at"].is_string());
+    assert_eq!(applied_json["data"]["applied_subscription_id"], "sub-1");
+
+    // FIFO (§4.2): the older pending 10-day credit is drained onto sub-1 first,
+    // so the durable row moved ends_at forward by 10 + 5 = 15 days.
+    let after = server
+        .get("/api/v1/driver/subscriptions/active", &driver)
+        .await
+        .json::<serde_json::Value>()
+        .await
+        .expect("after json");
+    let extended_end = after["data"]["ends_at"].as_str().expect("ends_at");
+    let before = chrono::DateTime::parse_from_rfc3339(&future_end).expect("before");
+    let after_time = chrono::DateTime::parse_from_rfc3339(extended_end).expect("after");
+    assert_eq!(after_time.signed_duration_since(before).num_days(), 15);
+
+    // Financial audit recorded both grants.
+    let financial = server.database.query_one(Statement::from_string(DatabaseBackend::Sqlite,
+        "SELECT COUNT(*) AS count FROM financial_audit WHERE event_type = 'subscription_day_credit_granted'".to_string()))
+        .await.expect("financial audit query").expect("financial audit row");
+    assert!(financial.try_get::<i64>("", "count").expect("count") >= 2);
+
+    // The older pending credit is now marked applied against sub-1.
+    let drained = server.database.query_one(Statement::from_string(DatabaseBackend::Sqlite,
+        "SELECT applied_subscription_id AS sub_id FROM subscription_day_credits WHERE reason = 'promo compensation'".to_string()))
+        .await.expect("drained query").expect("drained row");
+    assert_eq!(drained.try_get::<String>("", "sub_id").expect("drained sub"), "sub-1");
+
+    // Exemption on a driver without a subscription row renders derived exempted.
+    execute(&server.database, "DELETE FROM subscription_day_credits WHERE driver_id = 'driver-record'").await;
+    execute(&server.database, "DELETE FROM driver_subscriptions WHERE id = 'sub-1'").await;
+    let grant_exemption = server
+        .post(
+            "/api/v1/admin/driver-exemptions",
+            &super_admin,
+            serde_json::json!({"driver_id":"driver-record", "reason":"system promo", "starts_at": Utc::now().to_rfc3339()}),
+        )
+        .await;
+    assert_eq!(grant_exemption.status(), StatusCode::OK);
+    let exempted = server.get("/api/v1/driver/subscriptions/active", &driver).await;
+    assert_eq!(exempted.status(), StatusCode::OK);
+    let exempted_json = exempted.json::<serde_json::Value>().await.expect("exempted json");
+    assert_eq!(exempted_json["data"]["subscription_state"], "exempted");
+    assert!(exempted_json["data"]["id"].is_null());
+}
+
+
+#[tokio::test]
 async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_the_contract() {
     let server = TestServer::start().await;
     let customer = access_token(CUSTOMER_ID, "customer");
@@ -708,6 +829,10 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
         )
         .await;
     assert_eq!(granted.status(), StatusCode::OK);
+    let exemption_id = granted.json::<serde_json::Value>().await.expect("exemption json")["data"]["id"]
+        .as_str()
+        .expect("exemption id")
+        .to_owned();
     let overlap = server
         .post(
             "/api/v1/admin/driver-exemptions",
@@ -829,6 +954,90 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
     assert_eq!(history_rows["data"].as_array().expect("history list").len(), 1);
     assert_eq!(history_rows["data"][0]["old_vehicle_type_id"], "vehicle");
     assert_eq!(history_rows["data"][0]["new_vehicle_type_id"], "vehicle-2");
+
+    // FSM §8.6: an admin exemption granted over a live `active` subscription
+    // flips it to `exempted`; revoking restores `pending_payment` within the
+    // same transaction (lines 634/637/642). A `pending_payment` row is not
+    // flipped by an admin exemption (that requires a promo/system grant, 641).
+    let clear_exemption = server
+        .post(
+            &format!("/api/v1/admin/driver-exemptions/{exemption_id}/revoke"),
+            &super_admin,
+            serde_json::json!({"reason":"making room for fsm coverage"}),
+        )
+        .await;
+    assert_eq!(clear_exemption.status(), StatusCode::OK);
+    execute(&server.database, "INSERT INTO subscription_plans (id, code, gender, vehicle_type_id, duration, status, renewal_policy, created_at, updated_at) VALUES ('plan-2','plan-female-2','female','vehicle','monthly','active','manual','2026-01-01T00:00:00','2026-01-01T00:00:00')").await;
+    execute(&server.database, &format!(
+        "INSERT INTO driver_subscriptions (id, driver_id, plan_id, subscription_state, starts_at, ends_at, checkout_currency, checkout_amount, created_at, updated_at) VALUES ('sub-2','driver-record','plan-2','active','2026-01-01T00:00:00','{future}','LYD','12.000','2026-01-01T00:00:00','2026-01-01T00:00:00')"
+    )).await;
+    // A future-dated exemption must not rewrite today's subscription state.
+    let future_start = (Utc::now() + ChronoDuration::days(2)).to_rfc3339();
+    let future_grant = server
+        .post(
+            "/api/v1/admin/driver-exemptions",
+            &super_admin,
+            serde_json::json!({"driver_id":"driver-record", "reason":"future fsm", "starts_at": future_start}),
+        )
+        .await;
+    assert_eq!(future_grant.status(), StatusCode::OK);
+    let future_exemption_id = future_grant.json::<serde_json::Value>().await.expect("future grant json")["data"]["id"]
+        .as_str()
+        .expect("future exemption id")
+        .to_owned();
+    let future_sub = server
+        .get("/api/v1/driver/subscriptions/active", &driver)
+        .await
+        .json::<serde_json::Value>()
+        .await
+        .expect("future sub json");
+    assert_eq!(future_sub["data"]["subscription_state"], "active");
+    assert_eq!(future_sub["data"]["id"], "sub-2");
+    // Clear the future-dated exemption so the live grant below does not trip
+    // the overlap guard.
+    let clear_future = server
+        .post(
+            &format!("/api/v1/admin/driver-exemptions/{future_exemption_id}/revoke"),
+            &super_admin,
+            serde_json::json!({"reason":"clearing future fsm"}),
+        )
+        .await;
+    assert_eq!(clear_future.status(), StatusCode::OK);
+    let fsm_grant = server
+        .post(
+            "/api/v1/admin/driver-exemptions",
+            &super_admin,
+            serde_json::json!({"driver_id":"driver-record", "reason":"fsm coverage", "starts_at": Utc::now().to_rfc3339()}),
+        )
+        .await;
+    assert_eq!(fsm_grant.status(), StatusCode::OK);
+    let fsm_exemption_id = fsm_grant.json::<serde_json::Value>().await.expect("fsm grant json")["data"]["id"]
+        .as_str()
+        .expect("fsm exemption id")
+        .to_owned();
+    let fsm_active = server
+        .get("/api/v1/driver/subscriptions/active", &driver)
+        .await
+        .json::<serde_json::Value>()
+        .await
+        .expect("fsm active json");
+    assert_eq!(fsm_active["data"]["subscription_state"], "exempted");
+    assert_eq!(fsm_active["data"]["id"], "sub-2");
+    let fsm_revoke = server
+        .post(
+            &format!("/api/v1/admin/driver-exemptions/{fsm_exemption_id}/revoke"),
+            &super_admin,
+            serde_json::json!({"reason":"fsm coverage done"}),
+        )
+        .await;
+    assert_eq!(fsm_revoke.status(), StatusCode::OK);
+    // `pending_payment` is not a live subscription: the endpoint now reports 404.
+    let restored = server.get("/api/v1/driver/subscriptions/active", &driver).await;
+    assert_eq!(restored.status(), StatusCode::NOT_FOUND);
+    let sub_state = server.database.query_one(Statement::from_string(DatabaseBackend::Sqlite,
+        "SELECT subscription_state AS state FROM driver_subscriptions WHERE id = 'sub-2'".to_string()))
+        .await.expect("state query").expect("state row");
+    assert_eq!(sub_state.try_get::<String>("", "state").expect("state value"), "pending_payment");
 
     let audit = server.database.query_one(Statement::from_string(DatabaseBackend::Sqlite,
         "SELECT COUNT(*) AS count FROM auth_audit_log WHERE action IN ('driver_exemption_granted','subscription_discount_expired','vehicle_change_request_approved')".to_string()))

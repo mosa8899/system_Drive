@@ -14,6 +14,8 @@ pub enum StandardError {
     #[error("{0}")]
     BadRequest(String),
     #[error("{0}")]
+    BadRequestCode(String),
+    #[error("{0}")]
     Unauthorized(String),
     #[error("{0}")]
     Forbidden(String),
@@ -125,6 +127,13 @@ impl axum::response::IntoResponse for StandardError {
                     None,
                 )
             }
+            Self::BadRequestCode(code) => (
+                code.as_str(),
+                "request validation failed",
+                false,
+                axum::http::StatusCode::BAD_REQUEST,
+                None,
+            ),
             Self::Unauthorized(msg) => {
                 tracing::warn!(error.msg = %msg, "StandardError::Unauthorized");
                 (

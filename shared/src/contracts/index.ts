@@ -350,3 +350,49 @@ export interface AdminSubscriptionPlanUpsertRequestDTO {
 export interface AdminSubscriptionPlanDisableRequestDTO {
   reason: string;
 }
+
+export interface DriverSubscriptionActiveDTO {
+  id?: string;
+  plan_id?: string;
+  subscription_state: string;
+  starts_at?: string;
+  ends_at?: string;
+  grace_until?: string;
+  checkout_currency?: string;
+  checkout_amount?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DriverSubscriptionExemptionDTO {
+  id: string;
+  driver_id: string;
+  admin_id: string;
+  reason: string;
+  starts_at: string;
+  expires_at?: string;
+  status: string;
+  created_at: string;
+}
+
+export interface DriverSubscriptionDiscountDTO {
+  id: string;
+  driver_id?: string;
+  gender?: Gender;
+  vehicle_type_id?: string;
+  plan_id?: string;
+  admin_id: string;
+  discount_type: string;
+  discount_value: string;
+  reason: string;
+  starts_at: string;
+  expires_at?: string;
+  status: string;
+  created_at: string;
+}
+
+export interface AdminSubscriptionDayCreditGrantRequestDTO {
+  trip_id?: string;
+  days_credited: number;
+  reason: string;
+}

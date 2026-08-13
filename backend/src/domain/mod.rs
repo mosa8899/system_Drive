@@ -3,6 +3,7 @@
 //! classification, pricing formula, queue key construction).
 
 pub mod driver_kyc_lifecycle_policy;
+pub(crate) mod driver_subscription_day_credits_and_activation_policy;
 pub(crate) mod driver_subscription_exemptions_discounts;
 pub(crate) mod driver_vehicle_change_and_kyc_reset_policy;
 pub(crate) mod subscription_plan_catalog_policy;

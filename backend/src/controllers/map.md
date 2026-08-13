@@ -24,7 +24,9 @@ Thin axum handlers over domain policy modules. Every response is wrapped in
 | `driver_kyc_profile_management.rs` | driver profile, documents, KYC submit + admin review/final approval |
 | `trip_conversation.rs` | trip conversation REST + websocket upgrade |
 | `driver_vehicle_change_requests.rs` | driver-side vehicle change request list/create (§5.3) |
+| `driver_subscription_day_credits.rs` | driver active-subscription read (live states `active`/`grace_period`/`exempted`/`overridden`, window-gated derived `exempted` facade §4.2) + admin day-credit grant endpoint (§5.4, MANAGE_DRIVERS 8) |
 | `admin_driver_subscription_exemptions_and_vehicle_resets.rs` | admin exemptions (512), discounts (1024), vehicle-kyc-reset review + vehicle history (2048) |
+| `admin_subscription_ops_dto.rs` | wire DTOs for the admin exemptions/discounts/vehicle surfaces (keeps handler file under the ~300-line ceiling) |
 | `routes.rs` | one `Routes` collection per bounded surface, merged in `all_routes()` |
 
 ## Internal Dependencies

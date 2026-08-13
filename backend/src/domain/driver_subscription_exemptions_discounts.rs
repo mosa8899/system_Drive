@@ -15,8 +15,8 @@ use uuid::Uuid;
 use crate::controllers::auth::authentication_security_and_password_recovery as authz;
 use crate::controllers::error::StandardError;
 use crate::models::_entities::{
-    driver_subscription_discount_grants, driver_subscription_exemptions, drivers,
-    subscription_plans,
+    driver_subscription_discount_grants, driver_subscription_exemptions, driver_subscriptions,
+    drivers, subscription_plans,
 };
 
 /// Bitmask values pinned by `docs/contracts.md` §3.
@@ -78,11 +78,12 @@ pub(crate) async fn grant_exemption(
     expires_at: Option<&str>,
 ) -> Result<driver_subscription_exemptions::Model, StandardError> {
     let reason = required(reason, "reason")?;
-    let starts = parse_time(starts_at, "starts_at")?.to_rfc3339();
-    let expires = expires_at
+    let starts_dt = parse_time(starts_at, "starts_at")?;
+    let starts = starts_dt.to_rfc3339();
+    let expires_dt = expires_at
         .map(|value| parse_time(value, "expires_at"))
-        .transpose()?
-        .map(|time| time.to_rfc3339());
+        .transpose()?;
+    let expires = expires_dt.map(|time| time.to_rfc3339());
     if expires.as_deref().is_some_and(|end| end <= starts.as_str()) {
         return Err(StandardError::BadRequest(
             "expires_at must follow starts_at".into(),
@@ -110,7 +111,28 @@ pub(crate) async fn grant_exemption(
         return Err(StandardError::Conflict("ERR_EXEMPTION_ALREADY_ACTIVE".into()));
     }
     let tx = ctx.db.begin().await.map_err(database_error)?;
-    let now = Utc::now().to_rfc3339();
+    let now = Utc::now();
+    let now_rfc = now.to_rfc3339();
+    // FSM §8.6: an admin exemption flips a live subscription only once the
+    // exemption window is actually open (lines 634/637 apply to `active` and
+    // `grace_period`; `pending_payment` flips only on promo/system exemptions,
+    // line 641). A future-dated exemption must not rewrite current state.
+    let window_live = starts_dt <= now
+        && expires_dt.as_ref().is_none_or(|expires| expires > &now);
+    if window_live {
+        if let Some(subscription) = driver_subscriptions::Entity::find()
+            .filter(driver_subscriptions::Column::DriverId.eq(driver_id))
+            .filter(driver_subscriptions::Column::SubscriptionState.is_in(["active", "grace_period"]))
+            .one(&tx)
+            .await
+            .map_err(database_error)?
+        {
+            let mut active_sub = subscription.into_active_model();
+            active_sub.subscription_state = Set("exempted".into());
+            active_sub.updated_at = Set(now_rfc.clone());
+            active_sub.update(&tx).await.map_err(database_error)?;
+        }
+    }
     let exemption = driver_subscription_exemptions::ActiveModel {
         id: Set(Uuid::new_v4().to_string()),
         driver_id: Set(driver_id.to_string()),
@@ -120,7 +142,7 @@ pub(crate) async fn grant_exemption(
         expires_at: Set(expires),
         status: Set("active".into()),
         revoked_at: Set(None),
-        created_at: Set(now),
+        created_at: Set(now_rfc),
     }
     .insert(&tx)
     .await
@@ -155,10 +177,24 @@ pub(crate) async fn revoke_exemption(
         return Err(StandardError::Conflict("ERR_EXEMPTION_ALREADY_ACTIVE".into()));
     }
     let tx = ctx.db.begin().await.map_err(database_error)?;
-    let mut active = exemption.into_active_model();
+    let mut active = exemption.clone().into_active_model();
     active.status = Set("revoked".into());
     active.revoked_at = Set(Some(Utc::now().to_rfc3339()));
-    let exemption = active.update(&tx).await.map_err(database_error)?;
+    active.update(&tx).await.map_err(database_error)?;
+    // FSM §8.6: revoking an exemption transitions a linked `exempted`
+    // subscription back to `pending_payment` in the same transaction.
+    if let Some(subscription) = driver_subscriptions::Entity::find()
+        .filter(driver_subscriptions::Column::DriverId.eq(&exemption.driver_id))
+        .filter(driver_subscriptions::Column::SubscriptionState.eq("exempted"))
+        .one(&tx)
+        .await
+        .map_err(database_error)?
+    {
+        let mut active_sub = subscription.into_active_model();
+        active_sub.subscription_state = Set("pending_payment".into());
+        active_sub.updated_at = Set(Utc::now().to_rfc3339());
+        active_sub.update(&tx).await.map_err(database_error)?;
+    }
     crate::domain::driver_kyc_lifecycle_policy::audit(
         &tx,
         admin_id,
