@@ -232,6 +232,9 @@
 | `RoutingEstimateDTO` | `routing_source`, `routing_confidence`, `distance_km`, `duration_min`, `low_confidence_reason?` |
 | `AdminSettingsItemDTO` | `key`, `value_type`, `is_secret`, `masked_value`, `fingerprint?`, `updated_at`, `updated_by_admin_id?` |
 | `EmailTemplateDTO` | `template_key`, `locale`, `subject`, `body_text`, `body_html?`, `dir`, `status`, `updated_at` |
+| `DriverSubscriptionActiveDTO` | `id`, `plan_id`, `subscription_state`, `starts_at`, `ends_at?`, `grace_until?`, `checkout_currency`, `checkout_amount`, `created_at`, `updated_at` |
+| `DriverSubscriptionExemptionDTO` | `id`, `driver_id`, `admin_id`, `reason`, `starts_at`, `expires_at?`, `status`, `created_at` |
+| `DriverSubscriptionDiscountDTO` | `id`, `driver_id?`, `gender?`, `vehicle_type_id?`, `plan_id?`, `admin_id`, `discount_type`, `discount_value`, `reason`, `starts_at`, `expires_at?`, `status`, `created_at` |
 
 ### 4.2 Request payload notes
 
@@ -276,6 +279,8 @@
 `CustomerTripPaymentAnswerRequestDTO.external_ref_id` and `proof_image_ref` are required when `settlement_method` is `onepay` or `local_transfer`.
 `DriverStatusUpdateRequestDTO.break_kind` is required when `status = on_break` and ignored for other status values.
 `DriverBatchLocationUpdateRequestDTO.samples` is the reconnect compensation path and represents an ordered list of location samples with the same coordinates and timestamp shape as `DriverLocationUpdateRequestDTO`.
+
+`AdminSubscriptionDayCreditGrantRequestDTO.days_credited` must be a positive integer. When `trip_id` is present, the referenced trip must have at least one `dispute_tickets` row; otherwise the call fails with `ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP`. Day credits apply FIFO by `created_at`: if the driver has a subscription in `active` or `grace_period`, the grant atomically extends `driver_subscriptions.ends_at` by `days_credited` counted from `max(now, ends_at)` and sets `applied_at` + `applied_subscription_id`; otherwise the credit stays pending until the first later subscription becomes `active`. Any older pending credits are drained FIFO onto the live subscription within the same atomic grant before the new credit applies. Applying credits never changes `subscription_state`; only `ends_at` moves. `driver.getActiveSubscription` returns the latest live subscription row (`active`, `grace_period`, `exempted`, or `overridden`); a `pending_payment` row is not a live subscription and is not surfaced. An active exemption without a subscription row renders `driver.getActiveSubscription` as `subscription_state = exempted` (derived), only while the exemption window is live (`starts_at <= now`, and `expires_at` absent or in the future); otherwise 404.
 
 ## 5) REST Endpoints and Operation IDs
 
@@ -541,6 +546,7 @@
 | `ERR_PANIC_ALREADY_ACTIVE` | 409 | حادث طوارئ قائم |
 | `ERR_SUPPORT_TICKET_INVALID_STATE` | 409 | ticket state غير صالح |
 | `ERR_PROMO_OVERLAP` | 409 | تداخل promo أو price window |
+| `ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP` | 400 | trip_id يفتقر إلى نزاع موثق |
 | `ERR_WS_INVALID_PAYLOAD` | 400 | payload websocket غير صالح |
 
 `ERR_NO_SAME_GENDER_DRIVER_AVAILABLE` و`ERR_NO_MATCHING_VEHICLE_TYPE_DRIVER_AVAILABLE` يستخدمان فقط في rejection متزامن قبل الإسناد. عند استنفاد التوسعة الجغرافية تُلغى الرحلة مع `cancel_reason_code = no_driver_available` ويُبث `trip.cancelled`.

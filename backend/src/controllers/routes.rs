@@ -3,6 +3,7 @@ use loco_rs::controller::Routes;
 
 use super::auth;
 use super::driver_kyc_profile_management as driver_kyc;
+use super::driver_subscription_day_credits as subscription_day_credits;
 use super::health;
 use super::subscription_plan_catalog_management as subscription_plans;
 use super::trip_conversation;
@@ -24,9 +25,22 @@ pub fn all_routes() -> Vec<Routes> {
         vehicle_catalog_pricing_routes(),
         subscription_plan_routes(),
         driver_kyc_routes(),
+        driver_subscription_routes(),
         driver_vehicle_change_routes(),
         admin_exemptions_discounts_and_reset_routes(),
     ]
+}
+
+pub fn driver_subscription_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/driver/subscriptions/active",
+            get(subscription_day_credits::get_active),
+        )
+        .add(
+            "/api/v1/admin/drivers/{driver_id}/subscription-day-credits",
+            post(subscription_day_credits::grant_day_credits),
+        )
 }
 
 pub fn driver_vehicle_change_routes() -> Routes {

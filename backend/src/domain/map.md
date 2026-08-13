@@ -21,7 +21,9 @@ side-effect writes happen inside explicit transactions opened by the policy.
 | `trip_conversation_membership_and_lifecycle.rs` | membership guard, lazy create, freeze rules |
 | `trip_conversation_service.rs` | message persistence-before-broadcast, sequence, dedupe |
 | `trip_message_aes_gcm_encryption.rs` | message body encryption at rest |
-| `driver_subscription_exemptions_discounts_and_vehicle_changes.rs` | exemption grants/revoke + overlap guard, discount grants/expire + applicability, vehicle change request FSM create/review, vehicle/KYC reset seeding, vehicle history writes |
+| `driver_subscription_exemptions_discounts.rs` | exemption grants/revoke + overlap guard + FSM §8.6 subscription transition (window-gated; flips `active`/`grace_period` only — admin grants never flip `pending_payment`), discount grants/expire + applicability, admin permission bit constants |
+| `driver_subscription_day_credits_and_activation_policy.rs` | day-credit grant with dispute-ticket guard (`ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP`), live-subscription `ends_at` extension from `max(now, ends_at)`, FIFO drain of older pending credits before each new grant, future-activation drain hook (MyPay), financial + auth audit |
+| `driver_vehicle_change_and_kyc_reset_policy.rs` | vehicle change request FSM create/review (§8.8), append-only vehicle history, admin review queue |
 
 ## Internal Dependencies
 Domain modules may import each other's pure helpers and the shared error type;
@@ -33,4 +35,5 @@ Entities come from `crate::models::_entities`.
 - Every state transition writes audit rows inside the same transaction.
 - Error codes are contract-canonical only (`ERR_EXEMPTION_ALREADY_ACTIVE`,
   `ERR_DISCOUNT_NOT_APPLICABLE`, `ERR_VEHICLE_KYC_RESET_REQUIRED`,
-  `ERR_DRIVER_NOT_APPROVED`, `ERR_VALIDATION_FAILED`).
+  `ERR_DRIVER_NOT_APPROVED`, `ERR_VALIDATION_FAILED`,
+  `ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP`).
