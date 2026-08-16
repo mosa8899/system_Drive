@@ -8,6 +8,8 @@ import type {
   AuthTokenPairDTO,
 } from '../contracts';
 
+export * from './trips';
+
 export const customerRegisterRequestFixture: AuthRegisterCustomerRequestDTO = {
   full_name: 'Sara Ali',
   email: 'sara@example.com',

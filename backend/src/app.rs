@@ -11,8 +11,8 @@ use std::path::Path;
 
 use crate::{
     bootstrap::{BreakPolicyDefaultsInitializer, SuperAdminSeedInitializer},
-    controllers::trip_conversation::TripEventHubInitializer,
     runtime::RuntimeStateInitializer,
+    ws::trip_event_hub::TripEventHubInitializer,
 };
 use system_drive_migration::Migrator;
 
@@ -40,8 +40,8 @@ impl Hooks for App {
         Ok(vec![
             Box::new(SuperAdminSeedInitializer),
             Box::new(BreakPolicyDefaultsInitializer),
-            Box::new(RuntimeStateInitializer),
             Box::new(TripEventHubInitializer),
+            Box::new(RuntimeStateInitializer),
         ])
     }
 

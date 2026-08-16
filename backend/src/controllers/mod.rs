@@ -3,6 +3,8 @@ mod admin_subscription_ops_dto;
 pub mod administrative_break_policy_management;
 pub mod administrative_settings_management;
 pub mod auth;
+pub mod customer_trip_creation;
+pub mod driver_dispatch_offers;
 pub mod driver_kyc_profile_management;
 pub mod driver_subscription_day_credits;
 pub mod driver_vehicle_change_requests;

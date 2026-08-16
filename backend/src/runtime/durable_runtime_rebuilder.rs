@@ -9,16 +9,20 @@ use sea_orm::{
     TransactionTrait,
 };
 
-use crate::models::_entities::{
-    break_policies, dispatch_offers, dispute_tickets, driver_queue_markers,
-    driver_subscription_exemptions, driver_subscriptions, drivers, panic_incidents, payments,
-    support_tickets, system_settings, trip_conversations, trip_messages, trips, users,
+use crate::{
+    domain::driver_dispatch_eligibility_policy::{
+        is_queue_eligible, parse_server_time, subscription_is_eligible,
+    },
+    models::_entities::{
+        break_policies, dispatch_offers, dispute_tickets, driver_queue_markers,
+        driver_subscription_exemptions, driver_subscriptions, drivers, panic_incidents, payments,
+        support_tickets, system_settings, trip_conversations, trip_messages, trips, users,
+    },
+    runtime::spawn_dispatch_worker,
 };
 
 use super::{
-    h3_queue_projection::{
-        is_queue_eligible, parse_server_time, queue_projection, subscription_is_eligible,
-    },
+    h3_queue_projection::queue_projection,
     runtime_projection_models::{RuntimeDriverProjection, RuntimeSnapshot},
     RuntimeState,
 };
@@ -39,7 +43,9 @@ impl Initializer for RuntimeStateInitializer {
         RuntimeRebuilder::new(&ctx.db)
             .rebuild(&state)
             .await
-            .map_err(|error| loco_rs::Error::Message(format!("runtime rebuild: {error:#}")))
+            .map_err(|error| loco_rs::Error::Message(format!("runtime rebuild: {error:#}")))?;
+        spawn_dispatch_worker(ctx.clone());
+        Ok(())
     }
 }
 
