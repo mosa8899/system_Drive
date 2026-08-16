@@ -2,6 +2,8 @@ use axum::routing::{get, patch, post};
 use loco_rs::controller::Routes;
 
 use super::auth;
+use super::customer_trip_creation as customer_trips;
+use super::driver_dispatch_offers as driver_dispatch;
 use super::driver_kyc_profile_management as driver_kyc;
 use super::driver_subscription_day_credits as subscription_day_credits;
 use super::health;
@@ -28,7 +30,24 @@ pub fn all_routes() -> Vec<Routes> {
         driver_subscription_routes(),
         driver_vehicle_change_routes(),
         admin_exemptions_discounts_and_reset_routes(),
+        trip_dispatch_routes(),
     ]
+}
+
+pub fn trip_dispatch_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/customer/trips",
+            post(customer_trips::create),
+        )
+        .add(
+            "/api/v1/driver/dispatch-offers/{offer_id}/accept",
+            post(driver_dispatch::accept),
+        )
+        .add(
+            "/api/v1/driver/dispatch-offers/{offer_id}/decline",
+            post(driver_dispatch::decline),
+        )
 }
 
 pub fn driver_subscription_routes() -> Routes {

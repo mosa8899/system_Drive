@@ -199,19 +199,6 @@ pub(crate) async fn require_admin_permission(
     ))
 }
 
-#[cfg(test)]
-mod authorization_tests {
-    use super::has_admin_permission;
-
-    #[test]
-    fn only_administrative_roles_with_the_required_bit_are_authorized() {
-        assert!(!has_admin_permission("customer", 32, 32));
-        assert!(!has_admin_permission("admin", 0, 32));
-        assert!(has_admin_permission("admin", 32, 32));
-        assert!(has_admin_permission("super_admin", 0, 32));
-    }
-}
-
 async fn send_password_reset_email(email: &str, raw_token: &str) -> Result<(), StandardError> {
     let host = std::env::var("SMTP_HOST")
         .map_err(|_| StandardError::Configuration("SMTP_HOST is required".into()))?;
@@ -358,4 +345,17 @@ pub(super) async fn consume_password_reset(
         json!({}),
     )
     .await
+}
+
+#[cfg(test)]
+mod authorization_tests {
+    use super::has_admin_permission;
+
+    #[test]
+    fn only_administrative_roles_with_the_required_bit_are_authorized() {
+        assert!(!has_admin_permission("customer", 32, 32));
+        assert!(!has_admin_permission("admin", 0, 32));
+        assert!(has_admin_permission("admin", 32, 32));
+        assert!(has_admin_permission("super_admin", 0, 32));
+    }
 }

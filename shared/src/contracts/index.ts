@@ -5,6 +5,10 @@
 
 import type { CatalogRecordState, ConversationState, DriverKycDocumentType, Gender, Role, SubscriptionDuration } from '../enums';
 import type { ApiErrorPayloadDTO } from '../errors';
+import type { GeoPointDTO } from './trips';
+
+export * from './trips';
+export { GeoPointDTO };
 
 export interface ApiSuccessEnvelopeDTO<T = unknown> {
   data: T;
@@ -239,12 +243,6 @@ export interface AdminBreakPolicyUpsertRequestDTO {
 
 export interface AdminBreakPolicyDisableRequestDTO {
   reason: string;
-}
-
-export interface GeoPointDTO {
-  lat: number;
-  lng: number;
-  text?: string;
 }
 
 export interface CustomerTripEstimateRequestDTO {

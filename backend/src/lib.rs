@@ -7,5 +7,6 @@ pub mod controllers;
 pub mod domain;
 pub mod models;
 pub mod runtime;
+pub mod ws;
 
 pub use app::App;

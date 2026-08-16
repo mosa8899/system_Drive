@@ -208,6 +208,7 @@
 | `AuthTokenPairDTO` | `access_token`, `refresh_token`, `token_type`, `expires_in`, `session` |
 | `CustomerTripEstimateResponseDTO` | `estimate_id`, `vehicle_type_id`, `gender`, `pickup_h3_cell_8`, `quoted_currency`, `quoted_base_fare`, `quoted_total_fare`, `estimated_distance_km`, `estimated_duration_min`, `routing_source`, `routing_confidence`, `expires_at` |
 | `TripDTO` | `id`, `estimate_id`, `trip_state`, `customer_id`, `driver_id?`, `gender`, `vehicle_type_id`, `settlement_method`, `applied_promo_id?`, `quoted_discount_amount?`, `pickup_h3_cell_8`, `pickup`, `dropoff`, `quoted_currency`, `quoted_base_fare`, `quoted_total_fare`, `dispatch_ring`, `created_at`, `assigned_at?`, `started_at?`, `completed_at?`, `cancelled_at?` |
+| `DispatchOfferDTO` | `id`, `trip_id`, `driver_id`, `queue_key`, `ring`, `status`, `expires_at`, `accepted_at?`, `declined_at?`, `timeout_at?`, `created_at` |
 | `DriverStatusDTO` | `driver_id`, `driver_state`, `kyc_state`, `subscription_state`, `active_h3_cell_8?`, `queue_key?`, `heartbeat_at?`, `break_state`, `break_kind?` |
 | `DriverActiveTripDTO` | `trip_id`, `trip_state`, `dispatch_offer_id?`, `driver_id`, `customer_id`, `pickup`, `dropoff`, `quoted_total_fare`, `quoted_currency` |
 | `TripMessageDTO` | `message_id`, `client_message_id?`, `trip_id`, `sequence_number`, `sender_id`, `sender_role`, `body`, `sent_at`, `delivered_at?`, `read_at?` |
@@ -716,6 +717,8 @@ This FSM is entered either by direct admin reset or by an approved driver vehicl
 | `h3_cell_change_debounce_seconds` | 45 | prevent GPS jitter queue churn |
 | `h3_cell_change_min_consecutive_samples` | 5 | stable samples before cell move |
 | `queue_key_formula` | `h3_cell_8 + gender + vehicle_type_id` | fairness and rebuild key |
+| `max_dispatch_ring` | 3 | geo expansion rings (distance from the pickup cell) scanned during matching |
+| `dispatch_continuation_poll_seconds` | 5 | runtime poll cadence for offer timeout expiry and matching continuation |
 | `rest_general_user_rate_limit_per_minute` | 120 | authenticated non-admin REST requests |
 | `rest_auth_login_per_identifier_per_minute` | 5 | login brute-force guard by email/phone |
 | `rest_auth_login_per_ip_per_hour` | 60 | login brute-force guard by IP |
@@ -741,6 +744,8 @@ This FSM is entered either by direct admin reset or by an approved driver vehicl
 | `secret_fingerprint_chars` | 8 | non-secret sha256 fingerprint prefix for identifying rotated secrets |
 
 All timeouts, ordering comparisons, and age calculations use server time only. Clients may display timestamps, but the server is authoritative for every state transition and dedupe decision. `dispatch_offer_timeout_seconds` و`driver_accept_timeout_seconds` كلاهما 30 بالافتراضي لكنهما يمثلان مرحلتين مختلفتين ولا يجوز دمجهما سلوكيًا.
+
+Estimates are stateless: `customer.tripEstimate` derives a quote server-side and returns `estimate_id` with `expires_at` as display TTL only. `customer.tripCreate` re-derives the authoritative quote server-side from the same inputs, snapshots the price, and stores the client-supplied `estimate_id` on `trips` for correlation. There is no `estimates` table and no server-side estimate lock.
 
 ## 9) Database ERD
 

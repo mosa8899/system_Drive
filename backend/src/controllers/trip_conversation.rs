@@ -1,4 +1,4 @@
-use std::{collections::HashSet, time::Instant};
+use std::time::Instant;
 
 use axum::{
     extract::{
@@ -10,7 +10,7 @@ use axum::{
     Json,
 };
 use futures_util::StreamExt;
-use loco_rs::app::{AppContext, Initializer};
+use loco_rs::app::AppContext;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -27,76 +27,8 @@ use crate::{
         TripMessageDto, TripMessageSendOutcome,
     },
     domain::trip_message_aes_gcm_encryption::TripMessageCipher,
+    ws::TripEventHub,
 };
-
-#[derive(Clone, Debug, Serialize)]
-pub struct WsEventEnvelope<T> {
-    #[serde(rename = "type")]
-    event_type: String,
-    event_id: String,
-    sent_at: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    correlation_id: Option<String>,
-    trip_id: String,
-    payload: T,
-}
-
-#[derive(Clone, Debug, Serialize)]
-struct TripMessageCreatedEvent {
-    message: TripMessageDto,
-}
-
-#[derive(Clone, Debug)]
-struct TripBroadcast {
-    recipients: HashSet<String>,
-    encoded_event: String,
-}
-
-#[derive(Clone)]
-pub struct TripEventHub {
-    sender: broadcast::Sender<TripBroadcast>,
-}
-
-impl TripEventHub {
-    fn new() -> Self {
-        let (sender, _) = broadcast::channel(128);
-        Self { sender }
-    }
-    fn subscribe(&self) -> broadcast::Receiver<TripBroadcast> {
-        self.sender.subscribe()
-    }
-    fn publish(&self, recipients: HashSet<String>, message: TripMessageDto) {
-        let event = WsEventEnvelope {
-            event_type: "trip.message_created".into(),
-            event_id: Uuid::new_v4().to_string(),
-            sent_at: chrono::Utc::now().to_rfc3339(),
-            correlation_id: None,
-            trip_id: message.trip_id.clone(),
-            payload: TripMessageCreatedEvent { message },
-        };
-        if let Ok(encoded_event) = serde_json::to_string(&event) {
-            let _ = self.sender.send(TripBroadcast {
-                recipients,
-                encoded_event,
-            });
-        }
-    }
-}
-
-pub struct TripEventHubInitializer;
-#[async_trait::async_trait]
-impl Initializer for TripEventHubInitializer {
-    fn name(&self) -> String {
-        "trip-conversation-event-hub".into()
-    }
-    async fn before_run(&self, ctx: &AppContext) -> loco_rs::Result<()> {
-        let cipher = TripMessageCipher::from_environment()
-            .map_err(|error| loco_rs::Error::Message(error.to_string()))?;
-        ctx.shared_store.insert(cipher);
-        ctx.shared_store.insert(TripEventHub::new());
-        Ok(())
-    }
-}
 
 #[derive(Debug, Serialize)]
 struct ApiEnvelope<T> {
@@ -297,7 +229,7 @@ fn publish_message(
     let hub = ctx.shared_store.get::<TripEventHub>().ok_or_else(|| {
         StandardError::InternalServerError("trip event hub is unavailable".into())
     })?;
-    hub.publish(outcome.recipients.clone(), outcome.message.clone());
+    hub.publish_message(outcome.recipients.clone(), outcome.message.clone());
     Ok(())
 }
 
