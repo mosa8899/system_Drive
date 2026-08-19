@@ -13,6 +13,7 @@ use tokio::time::sleep;
 
 use crate::{
     domain::{
+        direct_p2p_payment_handshake_timeout_policy as payment,
         dispatch_matching_and_offer_timeout_policy::DispatchAttemptOutcome,
         dispatch_offer_timeout_and_stale_matching_recovery_policy as dispatch,
     },
@@ -55,6 +56,16 @@ pub(crate) fn spawn(ctx: AppContext) {
                         publish_dispatch_event(&ctx, &event);
                     }
                     DispatchAttemptOutcome::Noop => {}
+                }
+            }
+            match payment::expire_stale_payment_handshakes(&ctx).await {
+                Ok(events) => {
+                    for event in events {
+                        publish_dispatch_event(&ctx, &event);
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(error.msg = %error, "payment handshake timeout sweep failed");
                 }
             }
         }

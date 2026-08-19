@@ -325,6 +325,306 @@ async fn full_trip_lifecycle_opens_payment_handshake_and_freezes_conversation() 
     assert_eq!(error_code(foreign_read).await, "ERR_CONVERSATION_FORBIDDEN");
 }
 
+/// Phase 13 network contract: both payment answers are idempotent, denials
+/// open a durable dispute, admin resolution is permissioned and terminal, the
+/// direct-payment console records visibility, and violation points suspend the
+/// customer without creating platform-held money.
+#[tokio::test]
+async fn phase13_direct_p2p_handshake_dispute_and_violation_contract() {
+    let server = TestServer::start().await;
+    seed_phase13_admin(&server).await;
+    let customer = access_token(CUSTOMER_ID, "customer");
+    let driver = access_token(DRIVER_1_USER_ID, "driver");
+    let dispute_driver = access_token(DRIVER_2_USER_ID, "driver");
+    let admin = access_token("phase13-admin", "super_admin");
+    let mut customer_ws = websocket(&server.ws_url(), &customer).await;
+    let mut driver_ws = websocket(&server.ws_url(), &driver).await;
+    let mut dispute_driver_ws = websocket(&server.ws_url(), &dispute_driver).await;
+
+    let confirmed_trip = create_and_accept(
+        &server,
+        &customer,
+        "d1",
+        &driver,
+        &mut customer_ws,
+        &mut driver_ws,
+    )
+    .await;
+    let conversation = server
+        .get(
+            &format!("/api/v1/customer/trips/{confirmed_trip}/conversation"),
+            &customer,
+        )
+        .await;
+    assert_eq!(conversation.status(), StatusCode::OK);
+    complete_trip_for_payment(
+        &server,
+        &confirmed_trip,
+        &driver,
+        &mut customer_ws,
+        &mut driver_ws,
+    )
+    .await;
+
+    let customer_answer = server
+        .post(
+            &format!("/api/v1/customer/trips/{confirmed_trip}/payment-answer"),
+            &customer,
+            serde_json::json!({"answer":"yes","client_request_id":"customer-pay-1"}),
+        )
+        .await;
+    assert_eq!(customer_answer.status(), StatusCode::OK);
+    assert_eq!(
+        customer_answer
+            .json::<serde_json::Value>()
+            .await
+            .expect("answer")["data"]["payment_state"],
+        "pending_driver_confirmation"
+    );
+    await_event(&mut customer_ws, "payment.awaiting_driver_confirmation").await;
+    await_event(&mut driver_ws, "payment.awaiting_driver_confirmation").await;
+
+    let replay = server
+        .post(
+            &format!("/api/v1/customer/trips/{confirmed_trip}/payment-answer"),
+            &customer,
+            serde_json::json!({"answer":"yes","client_request_id":"customer-pay-1"}),
+        )
+        .await;
+    assert_eq!(replay.status(), StatusCode::OK);
+
+    let driver_answer = server
+        .post(
+            &format!("/api/v1/driver/trips/{confirmed_trip}/payment-answer"),
+            &driver,
+            serde_json::json!({"answer":"yes","client_request_id":"driver-pay-1"}),
+        )
+        .await;
+    assert_eq!(driver_answer.status(), StatusCode::OK);
+    assert_eq!(
+        driver_answer
+            .json::<serde_json::Value>()
+            .await
+            .expect("driver answer")["data"]["payment_state"],
+        "confirmed"
+    );
+    await_event(&mut customer_ws, "payment.confirmed").await;
+    await_event(&mut driver_ws, "payment.confirmed").await;
+
+    let disputed_trip = create_and_accept(
+        &server,
+        &customer,
+        "d2",
+        &dispute_driver,
+        &mut customer_ws,
+        &mut dispute_driver_ws,
+    )
+    .await;
+    let conversation = server
+        .get(
+            &format!("/api/v1/customer/trips/{disputed_trip}/conversation"),
+            &customer,
+        )
+        .await;
+    assert_eq!(conversation.status(), StatusCode::OK);
+    complete_trip_for_payment(
+        &server,
+        &disputed_trip,
+        &dispute_driver,
+        &mut customer_ws,
+        &mut dispute_driver_ws,
+    )
+    .await;
+    let denial = server
+        .post(
+            &format!("/api/v1/customer/trips/{disputed_trip}/payment-answer"),
+            &customer,
+            serde_json::json!({"answer":"no","client_request_id":"customer-deny-1"}),
+        )
+        .await;
+    assert_eq!(denial.status(), StatusCode::OK);
+    assert_eq!(
+        denial.json::<serde_json::Value>().await.expect("denial")["data"]["payment_state"],
+        "disputed"
+    );
+    await_event(&mut customer_ws, "payment.disputed").await;
+    await_event(&mut dispute_driver_ws, "payment.disputed").await;
+
+    let disputes = server.get("/api/v1/admin/disputes", &admin).await;
+    assert_eq!(disputes.status(), StatusCode::OK);
+    let dispute_id = disputes
+        .json::<serde_json::Value>()
+        .await
+        .expect("disputes")["data"][0]["id"]
+        .as_str()
+        .expect("dispute id")
+        .to_owned();
+    assert!(
+        count(
+            &server.database,
+            "SELECT COUNT(*) AS n FROM direct_p2p_visibility_audit"
+        )
+        .await
+            > 0
+    );
+    let assigned = server
+        .post(
+            &format!("/api/v1/admin/disputes/{dispute_id}/assign"),
+            &admin,
+            serde_json::json!({}),
+        )
+        .await;
+    assert_eq!(assigned.status(), StatusCode::OK);
+    let resolved = server
+        .post(
+            &format!("/api/v1/admin/disputes/{dispute_id}/resolve"),
+            &admin,
+            serde_json::json!({
+                "status":"resolved_driver_favor",
+                "resolution_code":"customer_failed_to_pay",
+                "resolution_notes":"direct P2P evidence reviewed"
+            }),
+        )
+        .await;
+    assert_eq!(resolved.status(), StatusCode::OK);
+    let resolved_again = server
+        .post(
+            &format!("/api/v1/admin/disputes/{dispute_id}/resolve"),
+            &admin,
+            serde_json::json!({
+                "status":"dismissed",
+                "resolution_code":"replay",
+                "resolution_notes":"must remain terminal"
+            }),
+        )
+        .await;
+    assert_eq!(resolved_again.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        error_code(resolved_again).await,
+        "ERR_DISPUTE_ALREADY_RESOLVED"
+    );
+
+    let points = server
+        .post(
+            &format!("/api/v1/admin/customers/{CUSTOMER_ID}/violations"),
+            &admin,
+            serde_json::json!({
+                "trip_id": disputed_trip,
+                "points":3,
+                "reason_code":"customer_failed_to_pay"
+            }),
+        )
+        .await;
+    assert_eq!(points.status(), StatusCode::OK);
+    assert_eq!(
+        query_str(
+            &server.database,
+            &format!("SELECT status AS v FROM users WHERE id = '{CUSTOMER_ID}'"),
+            "v"
+        )
+        .await,
+        "suspended"
+    );
+    let blocked = server
+        .get("/api/v1/customer/trips/history", &customer)
+        .await;
+    assert_eq!(blocked.status(), StatusCode::UNAUTHORIZED);
+
+    let reactivated = server
+        .post(
+            &format!("/api/v1/admin/customers/{CUSTOMER_ID}/reactivate"),
+            &admin,
+            serde_json::json!({"reason":"review complete"}),
+        )
+        .await;
+    assert_eq!(reactivated.status(), StatusCode::OK);
+    let reset = server
+        .post(
+            &format!("/api/v1/admin/customers/{CUSTOMER_ID}/reset-violation-points"),
+            &admin,
+            serde_json::json!({"reason":"manual reset"}),
+        )
+        .await;
+    assert_eq!(reset.status(), StatusCode::OK);
+    let direct_payments = server.get("/api/v1/admin/direct-payments", &admin).await;
+    assert_eq!(direct_payments.status(), StatusCode::OK);
+    let direct_json = direct_payments
+        .json::<serde_json::Value>()
+        .await
+        .expect("payments");
+    assert_eq!(direct_json["data"][0]["commission_rate"], "0");
+    assert_eq!(direct_json["data"][0]["platform_collected_amount"], "0");
+}
+
+/// Payment handshakes must not remain pending forever when a participant is
+/// offline; the runtime timeout sweep opens a durable dispute and broadcasts
+/// the committed terminal state.
+#[tokio::test]
+async fn phase13_payment_handshake_timeout_opens_dispute() {
+    let server = TestServer::start().await;
+    let customer = access_token(CUSTOMER_ID, "customer");
+    let driver = access_token(DRIVER_1_USER_ID, "driver");
+    let mut customer_ws = websocket(&server.ws_url(), &customer).await;
+    let mut driver_ws = websocket(&server.ws_url(), &driver).await;
+    let trip_id = create_and_accept(
+        &server,
+        &customer,
+        "d1",
+        &driver,
+        &mut customer_ws,
+        &mut driver_ws,
+    )
+    .await;
+    let conversation = server
+        .get(
+            &format!("/api/v1/customer/trips/{trip_id}/conversation"),
+            &customer,
+        )
+        .await;
+    assert_eq!(conversation.status(), StatusCode::OK);
+    complete_trip_for_payment(&server, &trip_id, &driver, &mut customer_ws, &mut driver_ws).await;
+    execute(
+        &server.database,
+        &format!(
+            "UPDATE payments SET updated_at = '2000-01-01T00:00:00Z' WHERE trip_id = '{trip_id}'"
+        ),
+    )
+    .await;
+
+    for _ in 0..20 {
+        if query_str(
+            &server.database,
+            &format!("SELECT payment_state AS v FROM payments WHERE trip_id = '{trip_id}'"),
+            "v",
+        )
+        .await
+            == "disputed"
+        {
+            break;
+        }
+        sleep(Duration::from_millis(500)).await;
+    }
+    assert_eq!(
+        query_str(
+            &server.database,
+            &format!("SELECT payment_state AS v FROM payments WHERE trip_id = '{trip_id}'"),
+            "v",
+        )
+        .await,
+        "disputed"
+    );
+    assert_eq!(
+        count(
+            &server.database,
+            &format!("SELECT COUNT(*) AS n FROM dispute_tickets WHERE trip_id = '{trip_id}'"),
+        )
+        .await,
+        1
+    );
+    await_event(&mut customer_ws, "payment.disputed").await;
+    await_event(&mut driver_ws, "payment.disputed").await;
+}
+
 /// Cancellation FSM (§8.1, §8.3, §11): customer cancel while matching expires
 /// the pending offer; cancel after assignment restores the driver's original
 /// seniority; replays are idempotent; non-participants are rejected.
@@ -1077,6 +1377,64 @@ async fn create_trip_only(server: &TestServer, token: &str, client_request_id: &
         .as_str()
         .expect("trip id")
         .to_owned()
+}
+
+/// Drive an accepted trip through arrival, start, and completion while
+/// draining the participant WebSocket events needed by the next assertion.
+async fn complete_trip_for_payment(
+    server: &TestServer,
+    trip_id: &str,
+    driver: &str,
+    customer_ws: &mut WebSocketStream<MaybeTlsStream<TcpStream>>,
+    driver_ws: &mut WebSocketStream<MaybeTlsStream<TcpStream>>,
+) {
+    server
+        .post(
+            &format!("/api/v1/driver/trips/{trip_id}/arrived"),
+            driver,
+            serde_json::json!({}),
+        )
+        .await;
+    await_event(customer_ws, "driver.arrived").await;
+    await_event(customer_ws, "trip.status_changed").await;
+    await_event(driver_ws, "trip.status_changed").await;
+
+    server
+        .post(
+            &format!("/api/v1/driver/trips/{trip_id}/start"),
+            driver,
+            serde_json::json!({}),
+        )
+        .await;
+    await_event(customer_ws, "trip.status_changed").await;
+    await_event(driver_ws, "trip.status_changed").await;
+
+    let completed = server
+        .post(
+            &format!("/api/v1/driver/trips/{trip_id}/complete"),
+            driver,
+            serde_json::json!({}),
+        )
+        .await;
+    assert_eq!(completed.status(), StatusCode::OK);
+    await_event(customer_ws, "trip.status_changed").await;
+    await_event(customer_ws, "payment.awaiting_customer_answer").await;
+    await_event(customer_ws, "trip.conversation_frozen").await;
+    await_event(driver_ws, "trip.status_changed").await;
+    await_event(driver_ws, "payment.awaiting_customer_answer").await;
+    await_event(driver_ws, "trip.conversation_frozen").await;
+}
+
+/// Add a full-permission admin only to the isolated phase-13 server database.
+async fn seed_phase13_admin(server: &TestServer) {
+    let timestamp = Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    execute(
+        &server.database,
+        &format!(
+            "INSERT INTO users (id, role, permissions_mask, gender, full_name, email, phone, phone_network, password_hash, token_version, status, created_at, updated_at) VALUES ('phase13-admin','super_admin',32767,'male','Phase 13 Admin','phase13-admin@example.com','299','','hash',0,'active','{timestamp}','{timestamp}')"
+        ),
+    )
+    .await;
 }
 
 fn uuid_v4() -> String {

@@ -5,6 +5,8 @@ pub use super::background_job_dead_letters::Entity as BackgroundJobDeadLetters;
 pub use super::background_jobs::Entity as BackgroundJobs;
 pub use super::break_policies::Entity as BreakPolicies;
 pub use super::chat_audit_access::Entity as ChatAuditAccess;
+pub use super::direct_p2p_violation_points::Entity as DirectP2pViolationPoints;
+pub use super::direct_p2p_visibility_audit::Entity as DirectP2pVisibilityAudit;
 pub use super::dispatch_offers::Entity as DispatchOffers;
 pub use super::dispute_tickets::Entity as DisputeTickets;
 pub use super::driver_background_checks::Entity as DriverBackgroundChecks;

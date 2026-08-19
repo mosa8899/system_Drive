@@ -357,6 +357,7 @@ SQLite WAL هو قرار MVP واعٍ، لا وعدًا بتوسع أفقي غي
 15. بناء لوحة التحكم التشغيلية: overview، KYC، subscription plans، exemptions، discounts، vehicle reset، disputes، direct payments، support، emergency، H3 monitor، settings، audit logs.
 16. بناء التشغيل والإصدار: backup/restore، RAM rebuild verification، CI gates، provider runbooks، production readiness.
 
+الحالة التنفيذية الحالية: اكتملت المرحلة 13 داخل طبقة الـ backend. يشمل ذلك payment handshake بإجابات العميل والسائق، معالجة contradictory answers إلى conflict_disputed، timeout server-side، إنشاء وإدارة النزاعات، Direct P2P visibility audit، نقاط مخالفة العميل وتعليق الحساب مع إبطال الجلسات، وإبقاء التعويض للسائق ضمن subscription day credits فقط؛ ولا تنفذ المنصة أي حركة أموال أو عمولة فعلية. جميع هذه المسارات مرتبطة بالعقود المشتركة واختبار الشبكة التكاملية، بينما تبقى مراحل واجهات Tauri ولوحة الإدارة ضمن المرحلة 14 وما بعدها.
 كل مرحلة يجب أن تنتهي باختبار عقدي أو تكاملي أو تشغيلي يثبت أنها لا تضيف حالة أو حقلًا أو قرارًا خارج هذه الوثيقة أو خارج `docs/contracts.md`.
 
 

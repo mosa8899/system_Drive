@@ -7,6 +7,8 @@ pub mod background_job_dead_letters;
 pub mod background_jobs;
 pub mod break_policies;
 pub mod chat_audit_access;
+pub mod direct_p2p_violation_points;
+pub mod direct_p2p_visibility_audit;
 pub mod dispatch_offers;
 pub mod dispute_tickets;
 pub mod driver_background_checks;

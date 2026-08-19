@@ -14,6 +14,8 @@ use super::subscription_plan_catalog_management as subscription_plans;
 use super::trip_conversation;
 use super::vehicle_catalog_pricing;
 use super::{
+    admin_customer_violation_points_operations as admin_customer_violations,
+    admin_direct_p2p_dispute_operations as admin_direct_p2p,
     admin_driver_subscription_exemptions_and_vehicle_resets as admin_subscription_ops,
     administrative_break_policy_management as break_policies,
     administrative_settings_management as settings,
@@ -32,6 +34,9 @@ pub fn all_routes() -> Vec<Routes> {
         driver_kyc_routes(),
         driver_subscription_routes(),
         driver_vehicle_change_routes(),
+        direct_p2p_payment_routes(),
+        admin_direct_p2p_routes(),
+        admin_customer_violation_routes(),
         admin_exemptions_discounts_and_reset_routes(),
         trip_dispatch_routes(),
         trip_tracking_routes(),
@@ -89,6 +94,65 @@ pub fn trip_tracking_routes() -> Routes {
         .add(
             "/api/v1/driver/trips/{trip_id}/complete",
             post(driver_tracking::complete),
+        )
+}
+
+/// Direct P2P payment answer routes from the Phase 13 contract.
+pub fn direct_p2p_payment_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/customer/trips/{trip_id}/payment-answer",
+            post(super::direct_p2p_payment_handshake_actions::customer_answer),
+        )
+        .add(
+            "/api/v1/driver/trips/{trip_id}/payment-answer",
+            post(super::direct_p2p_payment_handshake_actions::driver_answer),
+        )
+}
+
+/// Admin Direct P2P dispute and payment-console routes.
+pub fn admin_direct_p2p_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/admin/disputes",
+            get(admin_direct_p2p::list_disputes),
+        )
+        .add(
+            "/api/v1/admin/disputes/{dispute_id}/assign",
+            post(admin_direct_p2p::assign_dispute),
+        )
+        .add(
+            "/api/v1/admin/disputes/{dispute_id}/resolve",
+            post(admin_direct_p2p::resolve_dispute),
+        )
+        .add(
+            "/api/v1/admin/direct-payments",
+            get(admin_direct_p2p::list_direct_payments),
+        )
+}
+
+/// Admin customer violation and account-state routes.
+pub fn admin_customer_violation_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/admin/customers/{customer_id}/violations",
+            get(admin_customer_violations::list_violations),
+        )
+        .add(
+            "/api/v1/admin/customers/{customer_id}/violations",
+            post(admin_customer_violations::increment_violations),
+        )
+        .add(
+            "/api/v1/admin/customers/{customer_id}/suspend",
+            post(admin_customer_violations::suspend_customer),
+        )
+        .add(
+            "/api/v1/admin/customers/{customer_id}/reactivate",
+            post(admin_customer_violations::reactivate_customer),
+        )
+        .add(
+            "/api/v1/admin/customers/{customer_id}/reset-violation-points",
+            post(admin_customer_violations::reset_violations),
         )
 }
 

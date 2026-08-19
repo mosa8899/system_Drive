@@ -33,6 +33,13 @@ side-effect writes happen inside explicit transactions opened by the policy.
 | `trip_cancellation_policy.rs` | customer/driver cancel FSM (§8.1, §8.3, §8.4, §11): cancellable from `matching`/`driver_assigned`/`arrived` only (`in_progress` → `ERR_TRIP_INVALID_STATE`); expires pending dispatch offers, restores driver to `online_idle` preserving or stamping `queue_joined_at` per fault policy, freezes conversation, broadcasts `trip.cancelled` |
 | `driver_presence_status_and_heartbeat_policy.rs` | driver presence FSM (§8.3): `update_status` with go-online guard (`ERR_DRIVER_NOT_APPROVED`, `ERR_SUBSCRIPTION_EXPIRED`), break start/end with policy validation + queue re-entry, heartbeat refresh; `DriverStatusDto` assembly (§4.1), `driver_by_user` helper |
 | `driver_location_and_h3_cell_movement_policy.rs` | location ingest + H3 queue cell movement (§8.3, §8.11, §11): durable `location_snapshots`, authorized `driver.location` + `trip.eta` broadcast during active trips, cross-cell queue move with debounce (45s + 5 consecutive samples), `DriverH3CellMovementTracker` RAM state |
+| `direct_p2p_payment_handshake_and_dispute_policy.rs` | customer/driver answer FSM, transaction orchestration, and post-commit payment events (§8.5/§10) |
+| `direct_p2p_payment_handshake_validation_policy.rs` | answer normalization, participant/state guards, transfer-proof requirements, and shared handshake field validation |
+| `direct_p2p_payment_handshake_timeout_policy.rs` | server-time expiry of stale payment handshakes, dispute opening, and committed timeout events |
+| `direct_p2p_dispute_creation_and_retention_policy.rs` | one-ticket dispute creation, terminal payment state, conversation retention, and payment financial-audit rows |
+| `direct_p2p_dispute_management_policy.rs` | admin dispute assignment/resolution, Direct P2P payment listing, and visibility audit (§8.10/§9.6/§10) |
+| `direct_p2p_customer_violation_points_policy.rs` | append-only violation evidence, threshold calculation, and automatic suspension delegation (§17) |
+| `direct_p2p_customer_account_suspension_policy.rs` | customer suspension/reactivation, token invalidation, refresh-token revocation, and reset markers (§17) |
 
 ## Internal Dependencies
 Domain modules may import each other's pure helpers and the shared error type;
@@ -50,3 +57,4 @@ Entities come from `crate::models::_entities`.
 - Dispatch matching is durable (direct SQLite scan inside the dispatch
   transaction), not a read of the RAM H3 queues — the domain must never depend
   on `runtime` (runtime → domain is the only allowed direction).
+| `direct_p2p_payment_event_projection_policy.rs` | contract-safe payment event payload projection for committed answer, dispute, and timeout outcomes |

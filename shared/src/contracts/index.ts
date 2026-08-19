@@ -394,3 +394,76 @@ export interface AdminSubscriptionDayCreditGrantRequestDTO {
   days_credited: number;
   reason: string;
 }
+
+export interface PaymentHandshakeStatusDTO {
+  trip_id: string;
+  settlement_method: string;
+  payment_state: string;
+  customer_answer?: string;
+  driver_answer?: string;
+  dispute_ticket_id?: string;
+  updated_at: string;
+}
+
+export interface AdminDisputeTicketDTO {
+  id: string;
+  trip_id: string;
+  payment_id?: string;
+  status: string;
+  opened_by_user_id: string;
+  assigned_admin_id?: string;
+  resolution_code?: string;
+  resolution_notes?: string;
+  created_at: string;
+  closed_at?: string;
+}
+
+export interface AdminDirectPaymentDTO {
+  id: string;
+  trip_id: string;
+  settlement_method: string;
+  payment_state: string;
+  customer_answer?: string;
+  driver_answer?: string;
+  external_ref_id?: string;
+  proof_image_ref?: string;
+  dispute_ticket_id?: string;
+  commission_rate: string;
+  platform_collected_amount: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminDisputeDecisionRequestDTO {
+  status: 'resolved_driver_favor' | 'resolved_customer_favor' | 'dismissed';
+  resolution_code: string;
+  resolution_notes: string;
+}
+
+export interface AdminCustomerViolationDTO {
+  id: string;
+  user_id: string;
+  trip_id?: string;
+  points: number;
+  reason_code: string;
+  admin_id: string;
+  created_at: string;
+}
+
+export interface AdminCustomerViolationIncrementRequestDTO {
+  trip_id?: string;
+  points: number;
+  reason_code: string;
+}
+
+export interface AdminCustomerSuspensionRequestDTO {
+  reason: string;
+}
+
+export interface AdminCustomerReactivationRequestDTO {
+  reason: string;
+}
+
+export interface AdminViolationPointsResetRequestDTO {
+  reason: string;
+}

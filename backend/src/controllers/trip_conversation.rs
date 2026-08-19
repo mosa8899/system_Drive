@@ -1,4 +1,5 @@
 use std::time::Instant;
+use tokio::time::Duration;
 
 use axum::{
     extract::{
@@ -200,8 +201,15 @@ async fn websocket_session(
     let mut broadcasts = hub.subscribe();
     let mut rate_limiter = TokenBucketRateLimiter::non_location();
     let mut location_limiter = TokenBucketRateLimiter::driver_location();
+    let mut session_check = tokio::time::interval(Duration::from_secs(5));
     loop {
         tokio::select! {
+            _ = session_check.tick() => {
+                if !security::session_is_active(&ctx, &actor).await {
+                    let _ = socket.send(Message::Close(Some(CloseFrame { code: 4003_u16, reason: "session revoked".into() }))).await;
+                    return;
+                }
+            },
             incoming = socket.next() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     let is_location = incoming_type_is_location(&text);

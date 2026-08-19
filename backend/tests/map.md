@@ -36,7 +36,7 @@ credentials; they must not use developer databases or external providers.
 | `shared_runtime_roundtrips.rs` | Shared runtime cryptography, JWT, and migration invariants. |
 | `trip_conversation_network_integration.rs` | Conversation, catalog, KYC, subscription, and vehicle-change network contracts. |
 | `trip_dispatch_network_integration.rs` | Trip creation, durable dispatch, offer FSM, timeout, and dispatch recovery contracts. |
-| `trip_tracking_lifecycle_network_integration.rs` | Trip tracking, lifecycle, presence, location, WebSocket, and concurrent-retry scenarios plus their isolated-server helpers. |
+| `trip_tracking_lifecycle_network_integration.rs` | Trip tracking, lifecycle, presence, location, payment handshake/dispute/timeout, WebSocket, and concurrent-retry scenarios plus their isolated-server helpers. |
 
 ## Rules
 

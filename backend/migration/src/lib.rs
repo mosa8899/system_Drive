@@ -12,6 +12,7 @@ mod m07_conversations_payments_and_disputes;
 mod m08_subscriptions_and_mypay;
 mod m09_support_panic_and_files;
 mod m10_notifications_jobs_and_operations;
+mod m11_direct_p2p_payment_operations;
 
 pub struct Migrator;
 
@@ -29,6 +30,7 @@ impl MigratorTrait for Migrator {
             Box::new(m08_subscriptions_and_mypay::Migration),
             Box::new(m09_support_panic_and_files::Migration),
             Box::new(m10_notifications_jobs_and_operations::Migration),
+            Box::new(m11_direct_p2p_payment_operations::Migration),
         ]
     }
 }

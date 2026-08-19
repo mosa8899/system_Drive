@@ -2,6 +2,14 @@
 //! utilities, and business rule aggregations (e.g. gender+vehicle
 //! classification, pricing formula, queue key construction).
 
+pub(crate) mod direct_p2p_customer_account_suspension_policy;
+pub(crate) mod direct_p2p_customer_violation_points_policy;
+pub(crate) mod direct_p2p_dispute_creation_and_retention_policy;
+pub(crate) mod direct_p2p_dispute_management_policy;
+pub(crate) mod direct_p2p_payment_event_projection_policy;
+pub(crate) mod direct_p2p_payment_handshake_and_dispute_policy;
+pub(crate) mod direct_p2p_payment_handshake_timeout_policy;
+pub(crate) mod direct_p2p_payment_handshake_validation_policy;
 pub(crate) mod dispatch_matching_and_offer_timeout_policy;
 pub(crate) mod dispatch_offer_accept_decline_policy;
 pub(crate) mod dispatch_offer_timeout_and_stale_matching_recovery_policy;

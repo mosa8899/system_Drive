@@ -32,6 +32,9 @@ Thin axum handlers over domain policy modules. Every response is wrapped in
 | `driver_dispatch_offers.rs` | `driver.acceptDispatchOffer`/`driver.declineDispatchOffer` (POST `/api/v1/driver/dispatch-offers/{offer_id}/accept|decline`): `kyc::current_driver`, publishes assignment/status/cancellation events, decline continues matching |
 | `driver_trip_tracking_and_history.rs` | `driver.getActiveTrip`, `driver.getTrip`, `driver.listTripHistory`, `driver.markTripArrived`, `driver.startTrip`, `driver.completeTrip` (§5.3): `DriverActiveTripDTO`, lifecycle FSM delegation, idempotent replay, event broadcast |
 | `driver_presence_status_and_location.rs` | `driver.getStatus`, `driver.updateStatus` (PATCH), `driver.publishLocation`, `driver.publishBatchLocation` (§5.3): presence FSM, location persist + H3 cell movement, `DriverStatusDto`, shared ingest path for REST + WS |
+| `direct_p2p_payment_handshake_actions.rs` | customer/driver payment-handshake answers, proof references, idempotent response projection, and payment event publication (§5.2/§5.3/§8.5) |
+| `admin_direct_p2p_dispute_operations.rs` | dispute list/assign/resolve and Direct P2P payment-console projections with visibility audit (§5.4/§8.10) |
+| `admin_customer_violation_points_operations.rs` | customer violation evidence, suspension, reactivation, and reset routes (§5.4/§17) |
 | `trip_conversation.rs` | trip conversation REST + websocket upgrade; WS session handles `trip.message_send`, `driver.location`, `driver.heartbeat`, `driver.status`, `trip.cancel` with dual rate-limit buckets (non-location 60/min, location 30/min) |
 | `routes.rs` | one `Routes` collection per bounded surface, merged in `all_routes()` (incl. `trip_dispatch_routes()`, `trip_tracking_routes()`, `driver_presence_and_location_routes()`) |
 

@@ -185,6 +185,17 @@ pub(crate) async fn authenticated_user(
     })
 }
 
+/// Re-check a live WebSocket session against durable user status and token
+/// version so administrative suspension reaches already-open connections.
+pub(crate) async fn session_is_active(ctx: &AppContext, actor: &AuthenticatedUser) -> bool {
+    users::Entity::find_by_id(&actor.id)
+        .one(&ctx.db)
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|user| user.status == "active" && user.token_version == actor.token_version)
+}
+
 pub(crate) async fn require_admin_permission(
     ctx: &AppContext,
     headers: &HeaderMap,

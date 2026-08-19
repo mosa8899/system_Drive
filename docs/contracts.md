@@ -189,6 +189,7 @@
 | customer trips | `CustomerTripEstimateRequestDTO`, `CustomerTripEstimateResponseDTO`, `CustomerTripCreateRequestDTO`, `CustomerActiveTripResponseDTO`, `CustomerTripCancelRequestDTO`, `CustomerTripLocationRelayRequestDTO`, `CustomerTripPaymentAnswerRequestDTO`, `CustomerTripRatingCreateRequestDTO`, `CustomerPanicCreateRequestDTO`, `CustomerRiderInfoConsentRequestDTO`, `CustomerSupportTicketCreateRequestDTO`, `RoutingEstimateDTO` |
 | trip conversation | `TripConversationDTO`, `TripMessageCreateRequestDTO`, `TripMessageDTO`, `TripConversationReadResponseDTO` |
 | support | `SupportTicketMessageCreateRequestDTO`, `SupportTicketMessageDTO` |
+| payment | `PaymentHandshakeStatusDTO`, `AdminDisputeTicketDTO`, `AdminDirectPaymentDTO` |
 | core domain | `TripDTO`, `DriverStatusDTO`, `DriverActiveTripDTO`, `PanicIncidentDTO`, `SupportTicketDTO`, `DispatchOfferDTO` |
 | driver | `DriverProfileDTO`, `DriverProfileUpdateRequestDTO`, `DriverDocumentUploadRequestDTO`, `DriverDocumentDTO`, `DriverKycSubmitRequestDTO`, `DriverStatusUpdateRequestDTO`, `DriverLocationUpdateRequestDTO`, `DriverBatchLocationUpdateRequestDTO`, `DriverDispatchOfferDTO`, `DriverDispatchOfferAcceptRequestDTO`, `DriverDispatchOfferDeclineRequestDTO`, `DriverTripArriveRequestDTO`, `DriverTripStartRequestDTO`, `DriverTripCompleteRequestDTO`, `DriverTripPaymentAnswerRequestDTO`, `DriverPanicCreateRequestDTO`, `DriverVehicleChangeRequestCreateRequestDTO`, `DriverVehicleChangeRequestDTO`, `DriverSupportTicketCreateRequestDTO` |
 | subscription | `DriverSubscriptionPlanDTO`, `DriverSubscriptionCheckoutRequestDTO`, `DriverSubscriptionCheckoutResponseDTO`, `DriverSubscriptionActiveDTO`, `DriverSubscriptionExemptionDTO`, `DriverSubscriptionDiscountDTO`, `MyPayWebhookSubscriptionActivationDTO` |
@@ -247,6 +248,12 @@
 | `DriverLocationBroadcastEventDTO` | `trip_id`, `driver_id`, `lat`, `lng`, `recorded_at`, `heading_deg?`, `speed_kph?` |
 | `TripEtaEventDTO` | `trip_id`, `eta_seconds`, `distance_km`, `routing_source`, `routing_confidence` |
 | `PaymentAwaitingCustomerAnswerEventDTO` | `trip_id`, `settlement_method`, `quoted_total_fare`, `quoted_currency`, `opened_at` |
+| `PaymentAwaitingDriverConfirmationEventDTO` | `trip_id`, `settlement_method`, `quoted_total_fare`, `quoted_currency`, `answered_at` |
+| `PaymentConfirmedEventDTO` | `trip_id`, `confirmed_at` |
+| `PaymentDisputedEventDTO` | `trip_id`, `dispute_ticket_id`, `payment_state`, `opened_at` |
+| `PaymentHandshakeStatusDTO` | `trip_id`, `settlement_method`, `payment_state`, `customer_answer?`, `driver_answer?`, `dispute_ticket_id?`, `updated_at` |
+| `AdminDisputeTicketDTO` | `id`, `trip_id`, `payment_id?`, `status`, `opened_by_user_id`, `assigned_admin_id?`, `resolution_code?`, `resolution_notes?`, `created_at`, `closed_at?` |
+| `AdminDirectPaymentDTO` | `id`, `trip_id`, `settlement_method`, `payment_state`, `customer_answer?`, `driver_answer?`, `external_ref_id?`, `proof_image_ref?`, `dispute_ticket_id?`, `commission_rate`, `platform_collected_amount`, `created_at`, `updated_at` |
 | `TripConversationFrozenEventDTO` | `trip_id`, `frozen_at`, `retention_until` |
 
 ### 4.2 Request payload notes
@@ -282,6 +289,7 @@
 | `AdminVehicleTypeUpsertRequestDTO` | `code`, `title`, `sort_order`, `pricing_cards`, `reason` | `generate_default_plans` |
 | `AdminPromotionUpsertRequestDTO` | `code`, `title`, `starts_at`, `ends_at`, `discount_type`, `discount_value`, `reason` | `currency`, `vehicle_type_id`, `gender` |
 | `AdminSubscriptionPlanUpsertRequestDTO` | `code`, `gender`, `vehicle_type_id`, `duration`, `renewal_policy`, `price`, `reason` | none |
+| `AdminDisputeDecisionRequestDTO` | `status`, `resolution_code`, `resolution_notes` | none |
 
 `AdminVehicleTypeUpsertRequestDTO.pricing_cards` is a non-empty list. Each item contains `gender`, `base_fare`, `per_km`, `per_minute`, `min_fare`, `waiting_grace_minutes`, `waiting_per_minute_fare`, `currency`, and optional `valid_from`. Money values are decimal strings, never floating-point numbers. `generate_default_plans` defaults to `false`; when true, the caller must also hold `MANAGE_SUBSCRIPTION_PLANS` and the service creates the contract's default subscription plans and zero-priced draft prices atomically for later administrative pricing.
 
@@ -299,7 +307,12 @@
 
 `AdminSubscriptionDayCreditGrantRequestDTO.days_credited` must be a positive integer. When `trip_id` is present, the referenced trip must have at least one `dispute_tickets` row; otherwise the call fails with `ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP`. Day credits apply FIFO by `created_at`: if the driver has a subscription in `active` or `grace_period`, the grant atomically extends `driver_subscriptions.ends_at` by `days_credited` counted from `max(now, ends_at)` and sets `applied_at` + `applied_subscription_id`; otherwise the credit stays pending until the first later subscription becomes `active`. Any older pending credits are drained FIFO onto the live subscription within the same atomic grant before the new credit applies. Applying credits never changes `subscription_state`; only `ends_at` moves. `driver.getActiveSubscription` returns the latest live subscription row (`active`, `grace_period`, `exempted`, or `overridden`); a `pending_payment` row is not a live subscription and is not surfaced. An active exemption without a subscription row renders `driver.getActiveSubscription` as `subscription_state = exempted` (derived), only while the exemption window is live (`starts_at <= now`, and `expires_at` absent or in the future); otherwise 404.
 
-`CustomerTripCancelRequestDTO` may carry an empty body. Cancellation is idempotent: replaying against an already-cancelled trip returns the final `TripDTO`. Only `matching`, `driver_assigned`, and `arrived` active trips can be cancelled; cancelling `in_progress` fails with `ERR_TRIP_INVALID_STATE` because settlement/dispute handling governs the remainder of the lifecycle. `DriverTripArriveRequestDTO`, `DriverTripStartRequestDTO`, and `DriverTripCompleteRequestDTO` have no required fields; each action is idempotent against its target state (replay returns the current `TripDTO`) and only the assigned driver may execute it. `driver.completeTrip` opens the payment handshake server-side to `pending_customer`, freezes the trip conversation, and emits `payment.awaiting_customer_answer` + `trip.status_changed` before any answer endpoint exists.
+`CustomerTripCancelRequestDTO` may carry an empty body. Cancellation is idempotent: replaying against an already-cancelled trip returns the final `TripDTO`. Only `matching`, `driver_assigned`, and `arrived` active trips can be cancelled; cancelling `in_progress` fails with `ERR_TRIP_INVALID_STATE` because settlement/dispute handling governs the remainder of the lifecycle. `DriverTripArriveRequestDTO`, `DriverTripStartRequestDTO`, and `DriverTripCompleteRequestDTO` have no required fields; each action is idempotent against its target state (replay returns the current `TripDTO`) and only the assigned driver may execute it. `driver.completeTrip` opens the payment handshake server-side to `pending_customer`, freezes the trip conversation, and emits `payment.awaiting_customer_answer` + `trip.status_changed`; the customer and driver answer endpoints complete the handshake or open a dispute.
+
+`CustomerTripPaymentAnswerRequestDTO.answer` and `DriverTripPaymentAnswerRequestDTO.answer` accept `yes` or `no`. A repeated request with the same `client_request_id` is an idempotent replay and returns the current `PaymentHandshakeStatusDTO`. For `onepay` and `local_transfer`, the customer must supply both `external_ref_id` and `proof_image_ref` when answering `yes`. The server persists the payment answer, proof references, dispute creation, and financial audit in one transaction before publishing payment events.
+The server timeout sweep uses `payment_handshake_timeout_seconds` and opens `disputed` when an answer window expires. A contradictory answer from an actor who already stored the opposite answer opens `conflict_disputed` without overwriting the original evidence.
+
+`AdminDisputeDecisionRequestDTO.status` accepts only `resolved_driver_favor`, `resolved_customer_favor`, or `dismissed`. Assignment is idempotent for the same admin; resolution is terminal and cannot be repeated. A driver-favor decision may be followed by `admin.incrementCustomerViolationPoints` and `admin.grantSubscriptionDayCredits`; neither action moves platform money.
 
 ## 5) REST Endpoints and Operation IDs
 
@@ -737,6 +750,7 @@ This FSM is entered either by direct admin reset or by an approved driver vehicl
 | `queue_key_formula` | `h3_cell_8 + gender + vehicle_type_id` | fairness and rebuild key |
 | `max_dispatch_ring` | 3 | geo expansion rings (distance from the pickup cell) scanned during matching |
 | `dispatch_continuation_poll_seconds` | 5 | runtime poll cadence for offer timeout expiry and matching continuation |
+| `payment_handshake_timeout_seconds` | 300 | server-authoritative answer window before a dispute is opened |
 | `rest_general_user_rate_limit_per_minute` | 120 | authenticated non-admin REST requests |
 | `rest_auth_login_per_identifier_per_minute` | 5 | login brute-force guard by email/phone |
 | `rest_auth_login_per_ip_per_hour` | 60 | login brute-force guard by IP |

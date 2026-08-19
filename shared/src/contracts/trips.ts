@@ -139,6 +139,20 @@ export interface DriverTripCompleteRequestDTO {
   client_request_id?: string;
 }
 
+export interface CustomerTripPaymentAnswerRequestDTO {
+  answer: 'yes' | 'no';
+  client_request_id: string;
+  external_ref_id?: string;
+  proof_image_ref?: string;
+  note?: string;
+}
+
+export interface DriverTripPaymentAnswerRequestDTO {
+  answer: 'yes' | 'no';
+  client_request_id: string;
+  note?: string;
+}
+
 export interface DriverLocationUpdateRequestDTO {
   lat: number;
   lng: number;
@@ -184,6 +198,26 @@ export interface PaymentAwaitingCustomerAnswerEventDTO {
   settlement_method: string;
   quoted_total_fare: string;
   quoted_currency: string;
+  opened_at: string;
+}
+
+export interface PaymentAwaitingDriverConfirmationEventDTO {
+  trip_id: string;
+  settlement_method: string;
+  quoted_total_fare: string;
+  quoted_currency: string;
+  answered_at: string;
+}
+
+export interface PaymentConfirmedEventDTO {
+  trip_id: string;
+  confirmed_at: string;
+}
+
+export interface PaymentDisputedEventDTO {
+  trip_id: string;
+  dispute_ticket_id: string;
+  payment_state: string;
   opened_at: string;
 }
 
