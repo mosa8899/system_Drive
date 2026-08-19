@@ -16,10 +16,8 @@ use uuid::Uuid;
 use crate::{
     controllers::error::StandardError,
     domain::{
-        dispatch_matching_and_offer_lifecycle_policy::{
-            self as dispatch, DispatchAttemptOutcome,
-        },
-        driver_kyc_lifecycle_policy as kyc,
+        dispatch_matching_and_offer_timeout_policy::{self as dispatch, DispatchAttemptOutcome},
+        dispatch_offer_accept_decline_policy as offer_actions, driver_kyc_lifecycle_policy as kyc,
         trip_creation_and_price_snapshot_policy::to_dto,
     },
     ws::publish_dispatch_event,
@@ -44,7 +42,7 @@ pub async fn accept(
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, StandardError> {
     let (_actor, driver, _user) = kyc::current_driver(&ctx, &headers).await?;
-    let outcome = dispatch::accept_dispatch_offer(&ctx, &driver, &offer_id).await?;
+    let outcome = offer_actions::accept_dispatch_offer(&ctx, &driver, &offer_id).await?;
     for event in &outcome.events {
         publish_dispatch_event(&ctx, event);
     }
@@ -57,7 +55,7 @@ pub async fn decline(
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, StandardError> {
     let (_actor, driver, _user) = kyc::current_driver(&ctx, &headers).await?;
-    let trip_id = dispatch::decline_dispatch_offer(&ctx, &driver, &offer_id).await?;
+    let trip_id = offer_actions::decline_dispatch_offer(&ctx, &driver, &offer_id).await?;
     match dispatch::attempt_dispatch(&ctx, &trip_id).await? {
         DispatchAttemptOutcome::OfferCreated { event, .. } => {
             publish_dispatch_event(&ctx, &event);

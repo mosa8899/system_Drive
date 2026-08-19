@@ -1,11 +1,11 @@
 //! Vehicle change request FSM and Vehicle/KYC reset seeding (§2.11.1, §8.8, §8.9).
 
+use chrono::Utc;
 use loco_rs::app::AppContext;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, EntityTrait, IntoActiveModel, QueryFilter, QueryOrder, Set,
     TransactionTrait,
 };
-use chrono::Utc;
 use uuid::Uuid;
 
 use crate::controllers::error::StandardError;
@@ -101,7 +101,10 @@ pub(crate) async fn review_vehicle_change_request(
     active_req.review_notes = Set(review_notes.map(str::to_string));
     active_req.reviewed_by_admin_id = Set(Some(admin_id.to_string()));
     active_req.updated_at = Set(now.clone());
-    let request = active_req.update(&tx).await.map_err(shared::database_error)?;
+    let request = active_req
+        .update(&tx)
+        .await
+        .map_err(shared::database_error)?;
     if approved {
         let driver = drivers::Entity::find_by_id(&request.driver_id)
             .one(&tx)
@@ -174,9 +177,7 @@ pub(crate) async fn list_pending_review(
 ) -> Result<Vec<driver_vehicle_change_requests::Model>, StandardError> {
     driver_vehicle_change_requests::Entity::find()
         // pending first (boolean expression: 1 for pending, 0 otherwise, DESC)
-        .order_by_desc(sea_orm::sea_query::Expr::cust(
-            "(status = 'pending')",
-        ))
+        .order_by_desc(sea_orm::sea_query::Expr::cust("(status = 'pending')"))
         .order_by_asc(driver_vehicle_change_requests::Column::CreatedAt)
         .all(&ctx.db)
         .await

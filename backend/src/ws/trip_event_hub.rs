@@ -10,9 +10,9 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::domain::{
-    dispatch_matching_and_offer_lifecycle_policy::DispatchEvent,
-    trip_conversation_service::TripMessageDto,
-    trip_message_aes_gcm_encryption::TripMessageCipher,
+    dispatch_matching_and_offer_timeout_policy::DispatchEvent,
+    driver_location_and_h3_cell_movement_policy::DriverH3CellMovementTracker,
+    trip_conversation_service::TripMessageDto, trip_message_aes_gcm_encryption::TripMessageCipher,
 };
 
 /// Best-effort dispatch of a domain-produced event through the shared hub.
@@ -125,6 +125,7 @@ impl Initializer for TripEventHubInitializer {
             .map_err(|error| loco_rs::Error::Message(error.to_string()))?;
         ctx.shared_store.insert(cipher);
         ctx.shared_store.insert(TripEventHub::new());
+        ctx.shared_store.insert(DriverH3CellMovementTracker::new());
         Ok(())
     }
 }

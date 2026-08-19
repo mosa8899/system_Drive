@@ -6,9 +6,7 @@
 use chrono::{DateTime, Utc};
 use loco_rs::app::AppContext;
 use rust_decimal::{Decimal, RoundingStrategy};
-use sea_orm::{
-    ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set, TransactionTrait,
-};
+use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use uuid::Uuid;
@@ -19,7 +17,7 @@ use crate::{
         error::StandardError,
     },
     domain::{
-        dispatch_matching_and_offer_lifecycle_policy::{
+        dispatch_matching_and_offer_timeout_policy::{
             self as dispatch, DispatchAttemptOutcome, DispatchEvent,
         },
         driver_kyc_lifecycle_policy as kyc,
@@ -106,10 +104,11 @@ pub(crate) async fn create_trip(
     let vehicle_type_id = kyc::required(&request.vehicle_type_id, "vehicle_type_id")?;
     let estimate_id = kyc::required(&request.estimate_id, "estimate_id")?;
     let client_request_id = kyc::required(&request.client_request_id, "client_request_id")?;
-    if !matches!(request.payment_method.as_str(), "cash" | "local_transfer" | "onepay") {
-        return Err(StandardError::BadRequest(
-            "invalid payment_method".into(),
-        ));
+    if !matches!(
+        request.payment_method.as_str(),
+        "cash" | "local_transfer" | "onepay"
+    ) {
+        return Err(StandardError::BadRequest("invalid payment_method".into()));
     }
     let pickup = GeoPoint {
         lat: request.pickup.lat,
@@ -143,8 +142,14 @@ pub(crate) async fn create_trip(
     let route = pricing::fallback_geodesic(&pickup, &dropoff)?;
     let card = pricing::active_pricing_card(&ctx.db, &vehicle_type_id, &actor.gender).await?;
     let quote = pricing::quote(&card, route)?;
-    let (applied_promo_id, discount_amount) =
-        resolve_promo(&ctx.db, &request.promo_code, &vehicle_type_id, &actor.gender, &quote).await?;
+    let (applied_promo_id, discount_amount) = resolve_promo(
+        &ctx.db,
+        &request.promo_code,
+        &vehicle_type_id,
+        &actor.gender,
+        &quote,
+    )
+    .await?;
     let total_fare = quote
         .total_fare
         .checked_sub(discount_amount.unwrap_or(Decimal::ZERO))
@@ -334,18 +339,25 @@ async fn resolve_promo(
     let in_window = promo.status == "active"
         && DateTime::parse_from_rfc3339(&promo.starts_at).is_ok_and(|start| start <= now)
         && DateTime::parse_from_rfc3339(&promo.ends_at).is_ok_and(|end| end > now);
-    let scope_matches = promo.currency.as_deref().is_none_or(|currency| currency == quote.currency)
-        && promo.vehicle_type_id.as_deref().is_none_or(|vehicle| vehicle == vehicle_type_id)
-        && promo.gender.as_deref().is_none_or(|promo_gender| promo_gender == gender);
+    let scope_matches = promo
+        .currency
+        .as_deref()
+        .is_none_or(|currency| currency == quote.currency)
+        && promo
+            .vehicle_type_id
+            .as_deref()
+            .is_none_or(|vehicle| vehicle == vehicle_type_id)
+        && promo
+            .gender
+            .as_deref()
+            .is_none_or(|promo_gender| promo_gender == gender);
     if !in_window || !scope_matches {
         return Ok((None, None));
     }
     let value = Decimal::from_str(&promo.discount_value).unwrap_or_default();
     let amount = match promo.discount_type.as_str() {
-        "percentage" => {
-            (quote.total_fare * value / Decimal::from(100))
-                .round_dp_with_strategy(3, RoundingStrategy::MidpointAwayFromZero)
-        }
+        "percentage" => (quote.total_fare * value / Decimal::from(100))
+            .round_dp_with_strategy(3, RoundingStrategy::MidpointAwayFromZero),
         "fixed_amount" => value,
         _ => Decimal::ZERO,
     }

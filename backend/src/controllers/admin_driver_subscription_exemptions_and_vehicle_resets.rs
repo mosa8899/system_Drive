@@ -72,8 +72,7 @@ pub async fn revoke_exemption(
     Json(body): Json<ExemptionRevokeRequest>,
 ) -> Result<Json<Envelope<ExemptionDto>>, StandardError> {
     let admin_id = money::require_admin(&ctx, &headers, money::MANAGE_EXEMPTIONS).await?;
-    let exemption =
-        money::revoke_exemption(&ctx, &admin_id, &exemption_id, &body.reason).await?;
+    let exemption = money::revoke_exemption(&ctx, &admin_id, &exemption_id, &body.reason).await?;
     Ok(Json(envelope(ExemptionDto::from(exemption))))
 }
 

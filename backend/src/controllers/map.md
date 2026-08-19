@@ -28,8 +28,12 @@ Thin axum handlers over domain policy modules. Every response is wrapped in
 | `admin_driver_subscription_exemptions_and_vehicle_resets.rs` | admin exemptions (512), discounts (1024), vehicle-kyc-reset review + vehicle history (2048) |
 | `admin_subscription_ops_dto.rs` | wire DTOs for the admin exemptions/discounts/vehicle surfaces (keeps handler file under the ~300-line ceiling) |
 | `customer_trip_creation.rs` | `customer.tripCreate` (POST `/api/v1/customer/trips`): customer role guard, domain create, broadcasts `dispatch.ride_request`/`trip.cancelled` |
+| `customer_trip_tracking_and_history.rs` | `customer.getActiveTrip`, `customer.getTrip`, `customer.listTripHistory`, `customer.cancelTrip` (§5.2): membership-guarded reads, `CustomerActiveTripResponseDTO` with post-assignment driver contact block, idempotent cancellation |
 | `driver_dispatch_offers.rs` | `driver.acceptDispatchOffer`/`driver.declineDispatchOffer` (POST `/api/v1/driver/dispatch-offers/{offer_id}/accept|decline`): `kyc::current_driver`, publishes assignment/status/cancellation events, decline continues matching |
-| `routes.rs` | one `Routes` collection per bounded surface, merged in `all_routes()` (incl. `trip_dispatch_routes()`) |
+| `driver_trip_tracking_and_history.rs` | `driver.getActiveTrip`, `driver.getTrip`, `driver.listTripHistory`, `driver.markTripArrived`, `driver.startTrip`, `driver.completeTrip` (§5.3): `DriverActiveTripDTO`, lifecycle FSM delegation, idempotent replay, event broadcast |
+| `driver_presence_status_and_location.rs` | `driver.getStatus`, `driver.updateStatus` (PATCH), `driver.publishLocation`, `driver.publishBatchLocation` (§5.3): presence FSM, location persist + H3 cell movement, `DriverStatusDto`, shared ingest path for REST + WS |
+| `trip_conversation.rs` | trip conversation REST + websocket upgrade; WS session handles `trip.message_send`, `driver.location`, `driver.heartbeat`, `driver.status`, `trip.cancel` with dual rate-limit buckets (non-location 60/min, location 30/min) |
+| `routes.rs` | one `Routes` collection per bounded surface, merged in `all_routes()` (incl. `trip_dispatch_routes()`, `trip_tracking_routes()`, `driver_presence_and_location_routes()`) |
 
 ## Internal Dependencies
 Controllers import only: `crate::controllers::error::StandardError`,

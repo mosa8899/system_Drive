@@ -17,8 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     controllers::{
-        auth::authentication_security_and_password_recovery as authorization,
-        error::StandardError,
+        auth::authentication_security_and_password_recovery as authorization, error::StandardError,
     },
     domain::{
         driver_kyc_lifecycle_policy as identity,

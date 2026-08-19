@@ -95,7 +95,9 @@ pub(crate) async fn grant_exemption(
         .map_err(database_error)?
         .ok_or_else(|| StandardError::NotFound("driver not found".into()))?;
     if driver.kyc_state != "approved" {
-        return Err(StandardError::ForbiddenCode("ERR_DRIVER_NOT_APPROVED".into()));
+        return Err(StandardError::ForbiddenCode(
+            "ERR_DRIVER_NOT_APPROVED".into(),
+        ));
     }
     let existing = driver_subscription_exemptions::Entity::find()
         .filter(driver_subscription_exemptions::Column::DriverId.eq(driver_id))
@@ -108,7 +110,9 @@ pub(crate) async fn grant_exemption(
         .iter()
         .any(|row| exemption_overlaps(&window, &(row.starts_at.clone(), row.expires_at.clone())))
     {
-        return Err(StandardError::Conflict("ERR_EXEMPTION_ALREADY_ACTIVE".into()));
+        return Err(StandardError::Conflict(
+            "ERR_EXEMPTION_ALREADY_ACTIVE".into(),
+        ));
     }
     let tx = ctx.db.begin().await.map_err(database_error)?;
     let now = Utc::now();
@@ -117,12 +121,13 @@ pub(crate) async fn grant_exemption(
     // exemption window is actually open (lines 634/637 apply to `active` and
     // `grace_period`; `pending_payment` flips only on promo/system exemptions,
     // line 641). A future-dated exemption must not rewrite current state.
-    let window_live = starts_dt <= now
-        && expires_dt.as_ref().is_none_or(|expires| expires > &now);
+    let window_live = starts_dt <= now && expires_dt.as_ref().is_none_or(|expires| expires > &now);
     if window_live {
         if let Some(subscription) = driver_subscriptions::Entity::find()
             .filter(driver_subscriptions::Column::DriverId.eq(driver_id))
-            .filter(driver_subscriptions::Column::SubscriptionState.is_in(["active", "grace_period"]))
+            .filter(
+                driver_subscriptions::Column::SubscriptionState.is_in(["active", "grace_period"]),
+            )
             .one(&tx)
             .await
             .map_err(database_error)?
@@ -174,7 +179,9 @@ pub(crate) async fn revoke_exemption(
         .map_err(database_error)?
         .ok_or_else(|| StandardError::NotFound("exemption not found".into()))?;
     if exemption.status != "active" {
-        return Err(StandardError::Conflict("ERR_EXEMPTION_ALREADY_ACTIVE".into()));
+        return Err(StandardError::Conflict(
+            "ERR_EXEMPTION_ALREADY_ACTIVE".into(),
+        ));
     }
     let tx = ctx.db.begin().await.map_err(database_error)?;
     let mut active = exemption.clone().into_active_model();
@@ -275,7 +282,9 @@ pub(crate) async fn grant_discount(
             .map_err(database_error)?
             .ok_or_else(|| StandardError::Conflict("ERR_DISCOUNT_NOT_APPLICABLE".into()))?;
         if plan.status != "active" {
-            return Err(StandardError::Conflict("ERR_DISCOUNT_NOT_APPLICABLE".into()));
+            return Err(StandardError::Conflict(
+                "ERR_DISCOUNT_NOT_APPLICABLE".into(),
+            ));
         }
     }
     if let Some(driver_id) = input.driver_id {
@@ -329,7 +338,9 @@ pub(crate) async fn expire_discount(
         .map_err(database_error)?
         .ok_or_else(|| StandardError::NotFound("discount grant not found".into()))?;
     if grant.status != "active" {
-        return Err(StandardError::Conflict("ERR_DISCOUNT_NOT_APPLICABLE".into()));
+        return Err(StandardError::Conflict(
+            "ERR_DISCOUNT_NOT_APPLICABLE".into(),
+        ));
     }
     let tx = ctx.db.begin().await.map_err(database_error)?;
     let mut active = grant.into_active_model();

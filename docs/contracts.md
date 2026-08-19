@@ -208,10 +208,13 @@
 | `AuthTokenPairDTO` | `access_token`, `refresh_token`, `token_type`, `expires_in`, `session` |
 | `CustomerTripEstimateResponseDTO` | `estimate_id`, `vehicle_type_id`, `gender`, `pickup_h3_cell_8`, `quoted_currency`, `quoted_base_fare`, `quoted_total_fare`, `estimated_distance_km`, `estimated_duration_min`, `routing_source`, `routing_confidence`, `expires_at` |
 | `TripDTO` | `id`, `estimate_id`, `trip_state`, `customer_id`, `driver_id?`, `gender`, `vehicle_type_id`, `settlement_method`, `applied_promo_id?`, `quoted_discount_amount?`, `pickup_h3_cell_8`, `pickup`, `dropoff`, `quoted_currency`, `quoted_base_fare`, `quoted_total_fare`, `dispatch_ring`, `created_at`, `assigned_at?`, `started_at?`, `completed_at?`, `cancelled_at?` |
+| `CustomerActiveTripResponseDTO` | كل حقول `TripDTO`، ويُضاف إليها `driver?` (كائن يظهر فقط من `driver_assigned` فما بعد): `driver.driver_id`, `driver.full_name`, `driver.phone`, `driver.vehicle_brand`, `driver.vehicle_model`, `driver.vehicle_color`, `driver.vehicle_plate_number` |
 | `DispatchOfferDTO` | `id`, `trip_id`, `driver_id`, `queue_key`, `ring`, `status`, `expires_at`, `accepted_at?`, `declined_at?`, `timeout_at?`, `created_at` |
 | `DriverStatusDTO` | `driver_id`, `driver_state`, `kyc_state`, `subscription_state`, `active_h3_cell_8?`, `queue_key?`, `heartbeat_at?`, `break_state`, `break_kind?` |
 | `DriverActiveTripDTO` | `trip_id`, `trip_state`, `dispatch_offer_id?`, `driver_id`, `customer_id`, `pickup`, `dropoff`, `quoted_total_fare`, `quoted_currency` |
 | `TripMessageDTO` | `message_id`, `client_message_id?`, `trip_id`, `sequence_number`, `sender_id`, `sender_role`, `body`, `sent_at`, `delivered_at?`, `read_at?` |
+| `DriverLocationUpdateRequestDTO` | `lat`, `lng`, `accuracy_m`, `recorded_at` (optional: `trip_id`, `heading_deg`, `speed_kph`, `client_request_id`) |
+| `DispatchRideRequestEventDTO` | `trip_id`, `offer_id`, `queue_key`, `pickup`, `dropoff`, `eta_seconds`, `distance_km` |
 | `PanicIncidentDTO` | `id`, `trip_id?`, `actor_user_id`, `actor_role`, `state`, `lat`, `lng`, `accuracy_m`, `created_at`, `acknowledged_at?`, `resolved_at?` |
 | `SupportTicketDTO` | `id`, `state`, `subject`, `category`, `priority`, `created_by_user_id`, `trip_id?`, `dispute_ticket_id?`, `assigned_agent_id?`, `created_at`, `updated_at`, `resolved_at?`, `closed_at?` |
 | `DriverSubscriptionCheckoutResponseDTO` | `checkout_session_id`, `token`, `payment_url`, `amount`, `currency`, `plan_id`, `plan_snapshot` |
@@ -236,6 +239,15 @@
 | `DriverSubscriptionActiveDTO` | `id`, `plan_id`, `subscription_state`, `starts_at`, `ends_at?`, `grace_until?`, `checkout_currency`, `checkout_amount`, `created_at`, `updated_at` |
 | `DriverSubscriptionExemptionDTO` | `id`, `driver_id`, `admin_id`, `reason`, `starts_at`, `expires_at?`, `status`, `created_at` |
 | `DriverSubscriptionDiscountDTO` | `id`, `driver_id?`, `gender?`, `vehicle_type_id?`, `plan_id?`, `admin_id`, `discount_type`, `discount_value`, `reason`, `starts_at`, `expires_at?`, `status`, `created_at` |
+| `DispatchOfferDecisionEventDTO` | `offer_id`, `reason_code?`, `client_request_id?` |
+| `DispatchTripAssignedEventDTO` | `trip_id`, `offer_id`, `driver_id` |
+| `TripStatusChangedEventDTO` | `trip_id`, `trip_state`, `changed_at` |
+| `TripCancelledEventDTO` | `trip_id`, `cancel_reason_code?`, `cancelled_at`, `cancelled_by_user_id?` |
+| `DriverArrivedEventDTO` | `trip_id`, `arrived_at` |
+| `DriverLocationBroadcastEventDTO` | `trip_id`, `driver_id`, `lat`, `lng`, `recorded_at`, `heading_deg?`, `speed_kph?` |
+| `TripEtaEventDTO` | `trip_id`, `eta_seconds`, `distance_km`, `routing_source`, `routing_confidence` |
+| `PaymentAwaitingCustomerAnswerEventDTO` | `trip_id`, `settlement_method`, `quoted_total_fare`, `quoted_currency`, `opened_at` |
+| `TripConversationFrozenEventDTO` | `trip_id`, `frozen_at`, `retention_until` |
 
 ### 4.2 Request payload notes
 
@@ -256,6 +268,10 @@
 | `DriverStatusUpdateRequestDTO` | `status` | `break_kind`, `note` |
 | `DriverLocationUpdateRequestDTO` | `lat`, `lng`, `accuracy_m`, `recorded_at` | `trip_id`, `heading_deg`, `speed_kph`, `client_request_id` |
 | `DriverBatchLocationUpdateRequestDTO` | `samples`, `client_request_id` | `trip_id` |
+| `CustomerTripCancelRequestDTO` | none | `reason_code`, `note`, `client_request_id` |
+| `DriverTripArriveRequestDTO` | none | `client_request_id` |
+| `DriverTripStartRequestDTO` | none | `client_request_id` |
+| `DriverTripCompleteRequestDTO` | none | `client_request_id` |
 | `DriverVehicleChangeRequestCreateRequestDTO` | `requested_vehicle_type_id`, `reason` | `note` |
 | `AdminVehicleKycResetRequestDTO` | `status`, `reason` | `review_notes` |
 | `AdminBreakPolicyUpsertRequestDTO` | `break_kind`, `default_duration_minutes`, `max_duration_minutes`, `max_daily_count`, `reason` |  |
@@ -282,6 +298,8 @@
 `DriverBatchLocationUpdateRequestDTO.samples` is the reconnect compensation path and represents an ordered list of location samples with the same coordinates and timestamp shape as `DriverLocationUpdateRequestDTO`.
 
 `AdminSubscriptionDayCreditGrantRequestDTO.days_credited` must be a positive integer. When `trip_id` is present, the referenced trip must have at least one `dispute_tickets` row; otherwise the call fails with `ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP`. Day credits apply FIFO by `created_at`: if the driver has a subscription in `active` or `grace_period`, the grant atomically extends `driver_subscriptions.ends_at` by `days_credited` counted from `max(now, ends_at)` and sets `applied_at` + `applied_subscription_id`; otherwise the credit stays pending until the first later subscription becomes `active`. Any older pending credits are drained FIFO onto the live subscription within the same atomic grant before the new credit applies. Applying credits never changes `subscription_state`; only `ends_at` moves. `driver.getActiveSubscription` returns the latest live subscription row (`active`, `grace_period`, `exempted`, or `overridden`); a `pending_payment` row is not a live subscription and is not surfaced. An active exemption without a subscription row renders `driver.getActiveSubscription` as `subscription_state = exempted` (derived), only while the exemption window is live (`starts_at <= now`, and `expires_at` absent or in the future); otherwise 404.
+
+`CustomerTripCancelRequestDTO` may carry an empty body. Cancellation is idempotent: replaying against an already-cancelled trip returns the final `TripDTO`. Only `matching`, `driver_assigned`, and `arrived` active trips can be cancelled; cancelling `in_progress` fails with `ERR_TRIP_INVALID_STATE` because settlement/dispute handling governs the remainder of the lifecycle. `DriverTripArriveRequestDTO`, `DriverTripStartRequestDTO`, and `DriverTripCompleteRequestDTO` have no required fields; each action is idempotent against its target state (replay returns the current `TripDTO`) and only the assigned driver may execute it. `driver.completeTrip` opens the payment handshake server-side to `pending_customer`, freezes the trip conversation, and emits `payment.awaiting_customer_answer` + `trip.status_changed` before any answer endpoint exists.
 
 ## 5) REST Endpoints and Operation IDs
 

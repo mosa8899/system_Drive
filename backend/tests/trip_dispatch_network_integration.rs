@@ -61,8 +61,14 @@ async fn trip_dispatch_lifecycle_holds_on_a_real_server() {
 
     let created = create_trip(&server, &customer, estimate_id.as_str(), "request-1").await;
     assert_eq!(created.status(), StatusCode::OK);
-    let created_json = created.json::<serde_json::Value>().await.expect("trip json");
-    let trip_id = created_json["data"]["id"].as_str().expect("trip id").to_owned();
+    let created_json = created
+        .json::<serde_json::Value>()
+        .await
+        .expect("trip json");
+    let trip_id = created_json["data"]["id"]
+        .as_str()
+        .expect("trip id")
+        .to_owned();
     assert_eq!(created_json["data"]["trip_state"], "matching");
     assert_eq!(created_json["data"]["pickup_h3_cell_8"], trip_cell);
 
@@ -88,10 +94,20 @@ async fn trip_dispatch_lifecycle_holds_on_a_real_server() {
         .await
         .expect("offer query")
         .expect("offer row");
-    assert_eq!(offer_row.try_get::<String>("", "driver_id").expect("driver"), "d1");
+    assert_eq!(
+        offer_row
+            .try_get::<String>("", "driver_id")
+            .expect("driver"),
+        "d1"
+    );
     assert_eq!(offer_row.try_get::<i64>("", "ring").expect("ring"), 0);
-    assert_eq!(offer_row.try_get::<String>("", "status").expect("status"), "pending");
-    let expires = offer_row.try_get::<String>("", "expires_at").expect("expires");
+    assert_eq!(
+        offer_row.try_get::<String>("", "status").expect("status"),
+        "pending"
+    );
+    let expires = offer_row
+        .try_get::<String>("", "expires_at")
+        .expect("expires");
     assert!(chrono::DateTime::parse_from_rfc3339(&expires).expect("rfc") > Utc::now());
 
     let accepted = server
@@ -102,7 +118,10 @@ async fn trip_dispatch_lifecycle_holds_on_a_real_server() {
         )
         .await;
     assert_eq!(accepted.status(), StatusCode::OK);
-    let accepted_json = accepted.json::<serde_json::Value>().await.expect("accept json");
+    let accepted_json = accepted
+        .json::<serde_json::Value>()
+        .await
+        .expect("accept json");
     assert_eq!(accepted_json["data"]["trip_state"], "driver_assigned");
     assert_eq!(accepted_json["data"]["driver_id"], "d1");
 
@@ -121,9 +140,20 @@ async fn trip_dispatch_lifecycle_holds_on_a_real_server() {
         .await
         .expect("trip query")
         .expect("trip row");
-    assert_eq!(durable_trip.try_get::<String>("", "state").expect("state"), "driver_assigned");
-    assert_eq!(durable_trip.try_get::<String>("", "driver_id").expect("driver"), "d1");
-    assert!(durable_trip.try_get::<Option<String>>("", "assigned_at").expect("assigned").is_some());
+    assert_eq!(
+        durable_trip.try_get::<String>("", "state").expect("state"),
+        "driver_assigned"
+    );
+    assert_eq!(
+        durable_trip
+            .try_get::<String>("", "driver_id")
+            .expect("driver"),
+        "d1"
+    );
+    assert!(durable_trip
+        .try_get::<Option<String>>("", "assigned_at")
+        .expect("assigned")
+        .is_some());
 
     let d1_state = server
         .database
@@ -134,8 +164,14 @@ async fn trip_dispatch_lifecycle_holds_on_a_real_server() {
         .await
         .expect("driver query")
         .expect("driver row");
-    assert_eq!(d1_state.try_get::<String>("", "state").expect("state"), "assigned");
-    assert!(d1_state.try_get::<Option<String>>("", "assigned").expect("assigned").is_some());
+    assert_eq!(
+        d1_state.try_get::<String>("", "state").expect("state"),
+        "assigned"
+    );
+    assert!(d1_state
+        .try_get::<Option<String>>("", "assigned")
+        .expect("assigned")
+        .is_some());
 
     let marker = server
         .database
@@ -150,7 +186,10 @@ async fn trip_dispatch_lifecycle_holds_on_a_real_server() {
         marker.try_get::<String>("", "reason").expect("reason"),
         "assigned"
     );
-    assert!(!marker.try_get::<String>("", "joined").expect("joined").is_empty());
+    assert!(!marker
+        .try_get::<String>("", "joined")
+        .expect("joined")
+        .is_empty());
 
     let replay = server
         .post(
@@ -189,13 +228,19 @@ async fn decline_demotes_and_continues_to_the_next_driver() {
     let mut d1_ws = websocket(&server.ws_url(), &d1).await;
     let mut d2_ws = websocket(&server.ws_url(), &d2).await;
     let created = create_trip(&server, &customer, estimate_id.as_str(), "request-decline").await;
-    let trip_id = created.json::<serde_json::Value>().await.expect("trip json")["data"]["id"]
+    let trip_id = created
+        .json::<serde_json::Value>()
+        .await
+        .expect("trip json")["data"]["id"]
         .as_str()
         .expect("trip id")
         .to_owned();
 
     let d1_offer = await_event(&mut d1_ws, "dispatch.ride_request").await;
-    let d1_offer_id = d1_offer["payload"]["offer_id"].as_str().expect("offer").to_owned();
+    let d1_offer_id = d1_offer["payload"]["offer_id"]
+        .as_str()
+        .expect("offer")
+        .to_owned();
     let declined = server
         .post(
             &format!("/api/v1/driver/dispatch-offers/{d1_offer_id}/decline"),
@@ -228,26 +273,35 @@ async fn decline_demotes_and_continues_to_the_next_driver() {
         .expect("marker query")
         .expect("marker row");
     assert_eq!(
-        decline_marker.try_get::<String>("", "reason").expect("reason"),
+        decline_marker
+            .try_get::<String>("", "reason")
+            .expect("reason"),
         "driver_decline"
     );
     let d1_offer_state = server
         .database
         .query_one(Statement::from_string(
             DatabaseBackend::Sqlite,
-            "SELECT status AS status FROM dispatch_offers WHERE id = '".to_owned() + &d1_offer_id + "'",
+            "SELECT status AS status FROM dispatch_offers WHERE id = '".to_owned()
+                + &d1_offer_id
+                + "'",
         ))
         .await
         .expect("offer query")
         .expect("offer row");
     assert_eq!(
-        d1_offer_state.try_get::<String>("", "status").expect("status"),
+        d1_offer_state
+            .try_get::<String>("", "status")
+            .expect("status"),
         "declined"
     );
 
     let d2_offer = await_event(&mut d2_ws, "dispatch.ride_request").await;
     assert_eq!(d2_offer["payload"]["trip_id"], trip_id);
-    let d2_offer_id = d2_offer["payload"]["offer_id"].as_str().expect("offer").to_owned();
+    let d2_offer_id = d2_offer["payload"]["offer_id"]
+        .as_str()
+        .expect("offer")
+        .to_owned();
 
     let d1_repeat = server
         .post(
@@ -268,7 +322,10 @@ async fn decline_demotes_and_continues_to_the_next_driver() {
         .await;
     assert_eq!(accepted.status(), StatusCode::OK);
     assert_eq!(
-        accepted.json::<serde_json::Value>().await.expect("accept json")["data"]["driver_id"],
+        accepted
+            .json::<serde_json::Value>()
+            .await
+            .expect("accept json")["data"]["driver_id"],
         "d2"
     );
 }
@@ -282,7 +339,10 @@ async fn offer_timeout_restores_the_driver_and_continues_matching() {
 
     let mut d2_ws = websocket(&server.ws_url(), &d2).await;
     let created = create_trip(&server, &customer, estimate_id.as_str(), "request-timeout").await;
-    let trip_id = created.json::<serde_json::Value>().await.expect("trip json")["data"]["id"]
+    let trip_id = created
+        .json::<serde_json::Value>()
+        .await
+        .expect("trip json")["data"]["id"]
         .as_str()
         .expect("trip id")
         .to_owned();
@@ -323,7 +383,9 @@ async fn offer_timeout_restores_the_driver_and_continues_matching() {
         .expect("marker query")
         .expect("marker row");
     assert_eq!(
-        timeout_marker.try_get::<String>("", "reason").expect("reason"),
+        timeout_marker
+            .try_get::<String>("", "reason")
+            .expect("reason"),
         "driver_timeout"
     );
     let expired_offer = server
@@ -336,15 +398,15 @@ async fn offer_timeout_restores_the_driver_and_continues_matching() {
         .expect("offer query")
         .expect("offer row");
     assert_eq!(
-        expired_offer.try_get::<String>("", "status").expect("status"),
+        expired_offer
+            .try_get::<String>("", "status")
+            .expect("status"),
         "expired"
     );
-    assert!(
-        expired_offer
-            .try_get::<Option<String>>("", "timeout_at")
-            .expect("timeout_at")
-            .is_some()
-    );
+    assert!(expired_offer
+        .try_get::<Option<String>>("", "timeout_at")
+        .expect("timeout_at")
+        .is_some());
 }
 
 #[tokio::test]
@@ -357,13 +419,22 @@ async fn no_eligible_driver_cancels_the_trip_and_broadcasts() {
     let mut customer_ws = websocket(&server.ws_url(), &customer).await;
     let created = create_trip(&server, &customer, estimate_id.as_str(), "request-nodriver").await;
     assert_eq!(created.status(), StatusCode::OK);
-    let created_json = created.json::<serde_json::Value>().await.expect("trip json");
-    let trip_id = created_json["data"]["id"].as_str().expect("trip id").to_owned();
+    let created_json = created
+        .json::<serde_json::Value>()
+        .await
+        .expect("trip json");
+    let trip_id = created_json["data"]["id"]
+        .as_str()
+        .expect("trip id")
+        .to_owned();
     assert_eq!(created_json["data"]["trip_state"], "cancelled");
     assert!(created_json["data"]["cancelled_at"].is_string());
 
     let cancelled = await_event(&mut customer_ws, "trip.cancelled").await;
-    assert_eq!(cancelled["payload"]["cancel_reason_code"], "no_driver_available");
+    assert_eq!(
+        cancelled["payload"]["cancel_reason_code"],
+        "no_driver_available"
+    );
 
     let durable = server
         .database
@@ -375,9 +446,7 @@ async fn no_eligible_driver_cancels_the_trip_and_broadcasts() {
         .expect("trip query")
         .expect("trip row");
     assert_eq!(
-        durable
-            .try_get::<String>("", "reason")
-            .expect("reason"),
+        durable.try_get::<String>("", "reason").expect("reason"),
         "no_driver_available"
     );
     assert_eq!(
@@ -404,7 +473,10 @@ async fn trip_creation_guards_and_idempotency_enforce_the_contract() {
         )
         .await;
     assert_eq!(driver_role.status(), StatusCode::FORBIDDEN);
-    assert_eq!(error_code(driver_role).await, "ERR_INSUFFICIENT_PERMISSIONS");
+    assert_eq!(
+        error_code(driver_role).await,
+        "ERR_INSUFFICIENT_PERMISSIONS"
+    );
 
     let bad_payment = server
         .post(
@@ -433,7 +505,10 @@ async fn trip_creation_guards_and_idempotency_enforce_the_contract() {
 
     let duplicate = create_trip(&server, &customer, estimate_id.as_str(), "dedupe").await;
     assert_eq!(duplicate.status(), StatusCode::OK);
-    let duplicate_json = duplicate.json::<serde_json::Value>().await.expect("duplicate json");
+    let duplicate_json = duplicate
+        .json::<serde_json::Value>()
+        .await
+        .expect("duplicate json");
     assert_eq!(duplicate_json["data"]["id"], first_id);
     assert!(
         timeout(Duration::from_millis(300), d1_ws.next())
@@ -445,7 +520,9 @@ async fn trip_creation_guards_and_idempotency_enforce_the_contract() {
         .database
         .query_one(Statement::from_string(
             DatabaseBackend::Sqlite,
-            "SELECT COUNT(*) AS count FROM dispatch_offers WHERE trip_id = '".to_owned() + &first_id + "'",
+            "SELECT COUNT(*) AS count FROM dispatch_offers WHERE trip_id = '".to_owned()
+                + &first_id
+                + "'",
         ))
         .await
         .expect("offer count query")

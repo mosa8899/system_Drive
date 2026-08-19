@@ -95,22 +95,38 @@ pub(crate) async fn ensure_conversation(
     .map_err(database_error)
 }
 
+/// Freeze the conversation belonging to a terminal trip inside the caller's
+/// transaction and return the durable row for post-commit event payloads.
+pub(crate) async fn freeze_trip_conversation(
+    tx: &DatabaseTransaction,
+    trip: &trips::Model,
+) -> Result<Option<trip_conversations::Model>, StandardError> {
+    let Some(conversation) = trip_conversations::Entity::find()
+        .filter(trip_conversations::Column::TripId.eq(&trip.id))
+        .one(tx)
+        .await
+        .map_err(database_error)?
+    else {
+        return Ok(None);
+    };
+    if conversation.state != "active" {
+        return Ok(Some(conversation));
+    }
+    Ok(Some(freeze_conversation(tx, conversation).await?))
+}
+
 #[allow(dead_code)] // The trip lifecycle calls this when its controller lands.
 pub(crate) async fn freeze_for_trip_end(
     db: &DatabaseConnection,
     trip_id: &str,
 ) -> Result<(), StandardError> {
     let transaction = db.begin().await.map_err(database_error)?;
-    let Some(conversation) = trip_conversations::Entity::find()
-        .filter(trip_conversations::Column::TripId.eq(trip_id))
+    let trip = trips::Entity::find_by_id(trip_id)
         .one(&transaction)
         .await
         .map_err(database_error)?
-    else {
-        transaction.commit().await.map_err(database_error)?;
-        return Ok(());
-    };
-    freeze_conversation(&transaction, conversation).await?;
+        .ok_or_else(|| StandardError::NotFound("trip not found".into()))?;
+    freeze_trip_conversation(&transaction, &trip).await?;
     transaction.commit().await.map_err(database_error)
 }
 

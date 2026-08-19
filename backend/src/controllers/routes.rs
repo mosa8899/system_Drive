@@ -3,9 +3,12 @@ use loco_rs::controller::Routes;
 
 use super::auth;
 use super::customer_trip_creation as customer_trips;
+use super::customer_trip_tracking_and_history as customer_tracking;
 use super::driver_dispatch_offers as driver_dispatch;
 use super::driver_kyc_profile_management as driver_kyc;
+use super::driver_presence_status_and_location as driver_presence;
 use super::driver_subscription_day_credits as subscription_day_credits;
+use super::driver_trip_tracking_and_history as driver_tracking;
 use super::health;
 use super::subscription_plan_catalog_management as subscription_plans;
 use super::trip_conversation;
@@ -31,15 +34,14 @@ pub fn all_routes() -> Vec<Routes> {
         driver_vehicle_change_routes(),
         admin_exemptions_discounts_and_reset_routes(),
         trip_dispatch_routes(),
+        trip_tracking_routes(),
+        driver_presence_and_location_routes(),
     ]
 }
 
 pub fn trip_dispatch_routes() -> Routes {
     Routes::new()
-        .add(
-            "/api/v1/customer/trips",
-            post(customer_trips::create),
-        )
+        .add("/api/v1/customer/trips", post(customer_trips::create))
         .add(
             "/api/v1/driver/dispatch-offers/{offer_id}/accept",
             post(driver_dispatch::accept),
@@ -47,6 +49,64 @@ pub fn trip_dispatch_routes() -> Routes {
         .add(
             "/api/v1/driver/dispatch-offers/{offer_id}/decline",
             post(driver_dispatch::decline),
+        )
+}
+
+/// Trip tracking, history, cancellation, and the driver lifecycle surface
+/// (contracts.md §5.2/§5.3).
+pub fn trip_tracking_routes() -> Routes {
+    Routes::new()
+        .add(
+            "/api/v1/customer/trips/active",
+            get(customer_tracking::active),
+        )
+        .add(
+            "/api/v1/customer/trips/history",
+            get(customer_tracking::history),
+        )
+        .add(
+            "/api/v1/customer/trips/{trip_id}",
+            get(customer_tracking::get),
+        )
+        .add(
+            "/api/v1/customer/trips/{trip_id}/cancel",
+            post(customer_tracking::cancel),
+        )
+        .add("/api/v1/driver/trips/active", get(driver_tracking::active))
+        .add(
+            "/api/v1/driver/trips/history",
+            get(driver_tracking::history),
+        )
+        .add("/api/v1/driver/trips/{trip_id}", get(driver_tracking::get))
+        .add(
+            "/api/v1/driver/trips/{trip_id}/arrived",
+            post(driver_tracking::arrived),
+        )
+        .add(
+            "/api/v1/driver/trips/{trip_id}/start",
+            post(driver_tracking::start),
+        )
+        .add(
+            "/api/v1/driver/trips/{trip_id}/complete",
+            post(driver_tracking::complete),
+        )
+}
+
+/// Driver presence transitions + location ingest (contracts.md §5.3).
+pub fn driver_presence_and_location_routes() -> Routes {
+    Routes::new()
+        .add("/api/v1/driver/status", get(driver_presence::status))
+        .add(
+            "/api/v1/driver/status",
+            patch(driver_presence::update_status),
+        )
+        .add(
+            "/api/v1/driver/location",
+            post(driver_presence::publish_location),
+        )
+        .add(
+            "/api/v1/driver/location/batch",
+            post(driver_presence::publish_batch_location),
         )
 }
 

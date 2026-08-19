@@ -106,3 +106,89 @@ export interface TripCancelledEventDTO {
   cancelled_at: string;
   cancelled_by_user_id?: string;
 }
+
+export interface ActiveTripDriverInfoDTO {
+  driver_id: string;
+  full_name: string;
+  phone: string;
+  vehicle_brand: string;
+  vehicle_model: string;
+  vehicle_color: string;
+  vehicle_plate_number: string;
+}
+
+export interface CustomerActiveTripResponseDTO extends TripDTO {
+  driver?: ActiveTripDriverInfoDTO;
+}
+
+export interface CustomerTripCancelRequestDTO {
+  reason_code?: string;
+  note?: string;
+  client_request_id?: string;
+}
+
+export interface DriverTripArriveRequestDTO {
+  client_request_id?: string;
+}
+
+export interface DriverTripStartRequestDTO {
+  client_request_id?: string;
+}
+
+export interface DriverTripCompleteRequestDTO {
+  client_request_id?: string;
+}
+
+export interface DriverLocationUpdateRequestDTO {
+  lat: number;
+  lng: number;
+  accuracy_m: number;
+  recorded_at: string;
+  trip_id?: string;
+  heading_deg?: number;
+  speed_kph?: number;
+  client_request_id?: string;
+}
+
+export interface DriverBatchLocationUpdateRequestDTO {
+  samples: DriverLocationUpdateRequestDTO[];
+  trip_id?: string;
+  client_request_id?: string;
+}
+
+export interface DriverArrivedEventDTO {
+  trip_id: string;
+  arrived_at: string;
+}
+
+export interface DriverLocationBroadcastEventDTO {
+  trip_id: string;
+  driver_id: string;
+  lat: number;
+  lng: number;
+  recorded_at: string;
+  heading_deg?: number;
+  speed_kph?: number;
+}
+
+export interface TripEtaEventDTO {
+  trip_id: string;
+  eta_seconds: number;
+  distance_km: string;
+  routing_source: string;
+  routing_confidence: string;
+}
+
+export interface PaymentAwaitingCustomerAnswerEventDTO {
+  trip_id: string;
+  settlement_method: string;
+  quoted_total_fare: string;
+  quoted_currency: string;
+  opened_at: string;
+}
+
+export interface TripConversationFrozenEventDTO {
+  trip_id: string;
+  frozen_at: string;
+  retention_until: string;
+}

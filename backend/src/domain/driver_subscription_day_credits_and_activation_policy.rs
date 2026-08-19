@@ -120,15 +120,13 @@ pub(crate) async fn grant_day_credits(
         payment_id: Set(None),
         event_type: Set("subscription_day_credit_granted".into()),
         actor_user_id: Set(Some(admin_id.to_string())),
-        payload_json: Set(
-            serde_json::json!({
-                "driver_id": driver_id,
-                "days_credited": days_credited,
-                "reason": reason,
-                "applied_subscription_id": credit.applied_subscription_id
-            })
-            .to_string(),
-        ),
+        payload_json: Set(serde_json::json!({
+            "driver_id": driver_id,
+            "days_credited": days_credited,
+            "reason": reason,
+            "applied_subscription_id": credit.applied_subscription_id
+        })
+        .to_string()),
         created_at: Set(now_rfc),
     }
     .insert(&tx)
@@ -171,7 +169,10 @@ async fn drain_pending_day_credits(
         .map_err(database_error)?
         .ok_or_else(|| StandardError::NotFound("subscription not found".into()))?;
     let now = Utc::now();
-    let total_days: i64 = pending.iter().map(|credit| credit.days_credited as i64).sum();
+    let total_days: i64 = pending
+        .iter()
+        .map(|credit| credit.days_credited as i64)
+        .sum();
     let base = subscription
         .ends_at
         .as_deref()

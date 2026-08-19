@@ -11,9 +11,7 @@ use crate::{
     controllers::{
         auth::authentication_security_and_password_recovery as security, error::StandardError,
     },
-    domain::trip_creation_and_price_snapshot_policy::{
-        create_trip, TripCreateRequest, TripDto,
-    },
+    domain::trip_creation_and_price_snapshot_policy::{create_trip, TripCreateRequest, TripDto},
     ws::publish_dispatch_event,
 };
 

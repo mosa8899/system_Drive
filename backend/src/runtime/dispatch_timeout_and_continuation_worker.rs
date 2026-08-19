@@ -12,8 +12,9 @@ use loco_rs::app::AppContext;
 use tokio::time::sleep;
 
 use crate::{
-    domain::dispatch_matching_and_offer_lifecycle_policy::{
-        self as dispatch, DispatchAttemptOutcome,
+    domain::{
+        dispatch_matching_and_offer_timeout_policy::DispatchAttemptOutcome,
+        dispatch_offer_timeout_and_stale_matching_recovery_policy as dispatch,
     },
     runtime::RuntimeState,
     ws::publish_dispatch_event,

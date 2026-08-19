@@ -4,9 +4,15 @@
 //! these same rules so the durable query and the projection never diverge.
 
 use chrono::{Duration, NaiveDateTime};
+use sea_orm::{
+    ColumnTrait, DatabaseConnection, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder,
+};
 
-use crate::models::_entities::{
-    driver_subscription_exemptions, driver_subscriptions, drivers, users,
+use crate::{
+    controllers::error::StandardError,
+    models::_entities::{
+        driver_subscription_exemptions, driver_subscriptions, drivers, system_settings, users,
+    },
 };
 
 /// Parse the server-side DATETIME formats produced by the schema (naive UTC,
@@ -81,4 +87,107 @@ pub(crate) fn subscription_is_eligible(
                     "active" | "grace_period" | "exempted" | "overridden"
                 )
         })
+}
+
+/// Return the current contract-facing subscription state for a driver. A
+/// pending payment row is not considered live; an active exemption without a
+/// subscription row is surfaced as the derived `exempted` state.
+pub(crate) async fn current_subscription_state(
+    db: &DatabaseConnection,
+    driver: &drivers::Model,
+) -> Result<String, StandardError> {
+    if let Some(subscription) = driver_subscriptions::Entity::find()
+        .filter(driver_subscriptions::Column::DriverId.eq(&driver.id))
+        .order_by_desc(driver_subscriptions::Column::CreatedAt)
+        .one(db)
+        .await
+        .map_err(database_error)?
+    {
+        return Ok(subscription.subscription_state);
+    }
+    let exemptions = driver_subscription_exemptions::Entity::find()
+        .filter(driver_subscription_exemptions::Column::DriverId.eq(&driver.id))
+        .all(db)
+        .await
+        .map_err(database_error)?;
+    if subscription_is_eligible(driver, &[], &exemptions, chrono::Utc::now().naive_utc()) {
+        return Ok("exempted".into());
+    }
+    Ok("pending_payment".into())
+}
+
+/// Load all durable subscriptions for a driver for an eligibility decision.
+pub(crate) async fn subscriptions_for(
+    db: &DatabaseConnection,
+    driver_id: &str,
+) -> Result<Vec<driver_subscriptions::Model>, StandardError> {
+    driver_subscriptions::Entity::find()
+        .filter(driver_subscriptions::Column::DriverId.eq(driver_id))
+        .all(db)
+        .await
+        .map_err(database_error)
+}
+
+/// Load all durable exemptions for a driver for an eligibility decision.
+pub(crate) async fn exemptions_for(
+    db: &DatabaseConnection,
+    driver_id: &str,
+) -> Result<Vec<driver_subscription_exemptions::Model>, StandardError> {
+    driver_subscription_exemptions::Entity::find()
+        .filter(driver_subscription_exemptions::Column::DriverId.eq(driver_id))
+        .all(db)
+        .await
+        .map_err(database_error)
+}
+
+/// Evaluate durable driver eligibility inside the dispatch transaction.
+pub(crate) async fn driver_is_eligible(
+    tx: &DatabaseTransaction,
+    driver: &drivers::Model,
+    now: NaiveDateTime,
+    heartbeat_grace_seconds: i64,
+) -> Result<bool, StandardError> {
+    let user = users::Entity::find_by_id(&driver.user_id)
+        .one(tx)
+        .await
+        .map_err(database_error)?;
+    let subscriptions = driver_subscriptions::Entity::find()
+        .filter(driver_subscriptions::Column::DriverId.eq(&driver.id))
+        .all(tx)
+        .await
+        .map_err(database_error)?;
+    let exemptions = driver_subscription_exemptions::Entity::find()
+        .filter(driver_subscription_exemptions::Column::DriverId.eq(&driver.id))
+        .all(tx)
+        .await
+        .map_err(database_error)?;
+    let heartbeat_fresh = driver
+        .heartbeat_at
+        .as_deref()
+        .and_then(parse_server_time)
+        .is_some_and(|heartbeat| heartbeat >= now - Duration::seconds(heartbeat_grace_seconds));
+    Ok(user.is_some_and(|user| user.status == "active")
+        && subscription_is_eligible(driver, &subscriptions, &exemptions, now)
+        && heartbeat_fresh
+        && driver.active_h3_cell_8.is_some())
+}
+
+/// Read the configured heartbeat recovery grace from the current dispatch
+/// transaction, defaulting to the contract's one-minute recovery window.
+pub(crate) async fn heartbeat_recovery_grace_seconds(
+    tx: &DatabaseTransaction,
+) -> Result<i64, StandardError> {
+    let setting = system_settings::Entity::find()
+        .filter(system_settings::Column::Key.eq("heartbeat_recovery_grace_seconds"))
+        .one(tx)
+        .await
+        .map_err(database_error)?;
+    Ok(setting
+        .and_then(|row| serde_json::from_str::<i64>(&row.value_json).ok())
+        .filter(|value| *value >= 0)
+        .unwrap_or(60))
+}
+
+fn database_error(error: sea_orm::DbErr) -> StandardError {
+    StandardError::InternalServerError(format!("dispatch eligibility database failure: {error}"))
 }

@@ -704,7 +704,9 @@ async fn subscription_day_credits_and_active_read_enforce_the_contract() {
     assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
 
     // Without a subscription or active exemption, the driver gets 404.
-    let no_subscription = server.get("/api/v1/driver/subscriptions/active", &driver).await;
+    let no_subscription = server
+        .get("/api/v1/driver/subscriptions/active", &driver)
+        .await;
     assert_eq!(no_subscription.status(), StatusCode::NOT_FOUND);
 
     // A trip_id without a dispute ticket is rejected with the canonical code.
@@ -716,7 +718,10 @@ async fn subscription_day_credits_and_active_read_enforce_the_contract() {
         )
         .await;
     assert_eq!(no_dispute.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(error_code(no_dispute).await, "ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP");
+    assert_eq!(
+        error_code(no_dispute).await,
+        "ERR_DAY_CREDIT_REQUIRES_DISPUTED_TRIP"
+    );
 
     // Zero/negative days are invalid.
     let invalid_days = server
@@ -737,7 +742,10 @@ async fn subscription_day_credits_and_active_read_enforce_the_contract() {
         )
         .await;
     assert_eq!(granted.status(), StatusCode::OK);
-    let granted_json = granted.json::<serde_json::Value>().await.expect("grant json");
+    let granted_json = granted
+        .json::<serde_json::Value>()
+        .await
+        .expect("grant json");
     assert_eq!(granted_json["data"]["days_credited"], 10);
     assert!(granted_json["data"]["applied_at"].is_null());
 
@@ -747,9 +755,17 @@ async fn subscription_day_credits_and_active_read_enforce_the_contract() {
     execute(&server.database, &format!(
         "INSERT INTO driver_subscriptions (id, driver_id, plan_id, subscription_state, starts_at, ends_at, checkout_currency, checkout_amount, created_at, updated_at) VALUES ('sub-1','driver-record','plan-1','active','2026-01-01T00:00:00','{future_end}','LYD','12.000','2026-01-01T00:00:00','2026-01-01T00:00:00')"
     )).await;
-    let active = server.get("/api/v1/driver/subscriptions/active", &driver).await;
+    let active = server
+        .get("/api/v1/driver/subscriptions/active", &driver)
+        .await;
     assert_eq!(active.status(), StatusCode::OK);
-    assert_eq!(active.json::<serde_json::Value>().await.expect("active json")["data"]["subscription_state"], "active");
+    assert_eq!(
+        active
+            .json::<serde_json::Value>()
+            .await
+            .expect("active json")["data"]["subscription_state"],
+        "active"
+    );
 
     let applied = server
         .post(
@@ -759,7 +775,10 @@ async fn subscription_day_credits_and_active_read_enforce_the_contract() {
         )
         .await;
     assert_eq!(applied.status(), StatusCode::OK);
-    let applied_json = applied.json::<serde_json::Value>().await.expect("applied json");
+    let applied_json = applied
+        .json::<serde_json::Value>()
+        .await
+        .expect("applied json");
     assert!(applied_json["data"]["applied_at"].is_string());
     assert_eq!(applied_json["data"]["applied_subscription_id"], "sub-1");
 
@@ -786,11 +805,24 @@ async fn subscription_day_credits_and_active_read_enforce_the_contract() {
     let drained = server.database.query_one(Statement::from_string(DatabaseBackend::Sqlite,
         "SELECT applied_subscription_id AS sub_id FROM subscription_day_credits WHERE reason = 'promo compensation'".to_string()))
         .await.expect("drained query").expect("drained row");
-    assert_eq!(drained.try_get::<String>("", "sub_id").expect("drained sub"), "sub-1");
+    assert_eq!(
+        drained
+            .try_get::<String>("", "sub_id")
+            .expect("drained sub"),
+        "sub-1"
+    );
 
     // Exemption on a driver without a subscription row renders derived exempted.
-    execute(&server.database, "DELETE FROM subscription_day_credits WHERE driver_id = 'driver-record'").await;
-    execute(&server.database, "DELETE FROM driver_subscriptions WHERE id = 'sub-1'").await;
+    execute(
+        &server.database,
+        "DELETE FROM subscription_day_credits WHERE driver_id = 'driver-record'",
+    )
+    .await;
+    execute(
+        &server.database,
+        "DELETE FROM driver_subscriptions WHERE id = 'sub-1'",
+    )
+    .await;
     let grant_exemption = server
         .post(
             "/api/v1/admin/driver-exemptions",
@@ -799,13 +831,17 @@ async fn subscription_day_credits_and_active_read_enforce_the_contract() {
         )
         .await;
     assert_eq!(grant_exemption.status(), StatusCode::OK);
-    let exempted = server.get("/api/v1/driver/subscriptions/active", &driver).await;
+    let exempted = server
+        .get("/api/v1/driver/subscriptions/active", &driver)
+        .await;
     assert_eq!(exempted.status(), StatusCode::OK);
-    let exempted_json = exempted.json::<serde_json::Value>().await.expect("exempted json");
+    let exempted_json = exempted
+        .json::<serde_json::Value>()
+        .await
+        .expect("exempted json");
     assert_eq!(exempted_json["data"]["subscription_state"], "exempted");
     assert!(exempted_json["data"]["id"].is_null());
 }
-
 
 #[tokio::test]
 async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_the_contract() {
@@ -817,7 +853,9 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
     let sooner = (Utc::now() + ChronoDuration::days(7)).to_rfc3339();
 
     // Permission guards: a customer cannot use the admin surfaces.
-    let forbidden = server.get("/api/v1/admin/driver-exemptions", &customer).await;
+    let forbidden = server
+        .get("/api/v1/admin/driver-exemptions", &customer)
+        .await;
     assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
 
     // Exemption grant — happy path, then overlap guard fires with the canonical code.
@@ -829,7 +867,10 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
         )
         .await;
     assert_eq!(granted.status(), StatusCode::OK);
-    let exemption_id = granted.json::<serde_json::Value>().await.expect("exemption json")["data"]["id"]
+    let exemption_id = granted
+        .json::<serde_json::Value>()
+        .await
+        .expect("exemption json")["data"]["id"]
         .as_str()
         .expect("exemption id")
         .to_owned();
@@ -844,7 +885,11 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
     assert_eq!(error_code(overlap).await, "ERR_EXEMPTION_ALREADY_ACTIVE");
 
     // Unapproved drivers cannot receive exemptions (FSM §8.6 gating).
-    execute(&server.database, "UPDATE drivers SET kyc_state = 'under_review' WHERE id = 'driver-record'").await;
+    execute(
+        &server.database,
+        "UPDATE drivers SET kyc_state = 'under_review' WHERE id = 'driver-record'",
+    )
+    .await;
     let unapproved = server
         .post(
             "/api/v1/admin/driver-exemptions",
@@ -854,7 +899,11 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
         .await;
     assert_eq!(unapproved.status(), StatusCode::FORBIDDEN);
     assert_eq!(error_code(unapproved).await, "ERR_DRIVER_NOT_APPROVED");
-    execute(&server.database, "UPDATE drivers SET kyc_state = 'approved' WHERE id = 'driver-record'").await;
+    execute(
+        &server.database,
+        "UPDATE drivers SET kyc_state = 'approved' WHERE id = 'driver-record'",
+    )
+    .await;
 
     // Discount against a disabled/inexistent plan is not applicable.
     let bad_plan = server
@@ -915,7 +964,10 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
         )
         .await;
     assert_eq!(change.status(), StatusCode::OK);
-    let change_id = change.json::<serde_json::Value>().await.expect("change json")["data"]["id"]
+    let change_id = change
+        .json::<serde_json::Value>()
+        .await
+        .expect("change json")["data"]["id"]
         .as_str()
         .expect("request id")
         .to_owned();
@@ -947,11 +999,20 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
     assert_eq!(second_review.status(), StatusCode::CONFLICT);
 
     let history = server
-        .get("/api/v1/admin/driver-vehicle-history/driver-record", &super_admin)
+        .get(
+            "/api/v1/admin/driver-vehicle-history/driver-record",
+            &super_admin,
+        )
         .await;
     assert_eq!(history.status(), StatusCode::OK);
-    let history_rows = history.json::<serde_json::Value>().await.expect("history json");
-    assert_eq!(history_rows["data"].as_array().expect("history list").len(), 1);
+    let history_rows = history
+        .json::<serde_json::Value>()
+        .await
+        .expect("history json");
+    assert_eq!(
+        history_rows["data"].as_array().expect("history list").len(),
+        1
+    );
     assert_eq!(history_rows["data"][0]["old_vehicle_type_id"], "vehicle");
     assert_eq!(history_rows["data"][0]["new_vehicle_type_id"], "vehicle-2");
 
@@ -981,7 +1042,10 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
         )
         .await;
     assert_eq!(future_grant.status(), StatusCode::OK);
-    let future_exemption_id = future_grant.json::<serde_json::Value>().await.expect("future grant json")["data"]["id"]
+    let future_exemption_id = future_grant
+        .json::<serde_json::Value>()
+        .await
+        .expect("future grant json")["data"]["id"]
         .as_str()
         .expect("future exemption id")
         .to_owned();
@@ -1011,7 +1075,10 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
         )
         .await;
     assert_eq!(fsm_grant.status(), StatusCode::OK);
-    let fsm_exemption_id = fsm_grant.json::<serde_json::Value>().await.expect("fsm grant json")["data"]["id"]
+    let fsm_exemption_id = fsm_grant
+        .json::<serde_json::Value>()
+        .await
+        .expect("fsm grant json")["data"]["id"]
         .as_str()
         .expect("fsm exemption id")
         .to_owned();
@@ -1032,12 +1099,26 @@ async fn subscription_exemptions_discounts_and_vehicle_change_requests_enforce_t
         .await;
     assert_eq!(fsm_revoke.status(), StatusCode::OK);
     // `pending_payment` is not a live subscription: the endpoint now reports 404.
-    let restored = server.get("/api/v1/driver/subscriptions/active", &driver).await;
+    let restored = server
+        .get("/api/v1/driver/subscriptions/active", &driver)
+        .await;
     assert_eq!(restored.status(), StatusCode::NOT_FOUND);
-    let sub_state = server.database.query_one(Statement::from_string(DatabaseBackend::Sqlite,
-        "SELECT subscription_state AS state FROM driver_subscriptions WHERE id = 'sub-2'".to_string()))
-        .await.expect("state query").expect("state row");
-    assert_eq!(sub_state.try_get::<String>("", "state").expect("state value"), "pending_payment");
+    let sub_state = server
+        .database
+        .query_one(Statement::from_string(
+            DatabaseBackend::Sqlite,
+            "SELECT subscription_state AS state FROM driver_subscriptions WHERE id = 'sub-2'"
+                .to_string(),
+        ))
+        .await
+        .expect("state query")
+        .expect("state row");
+    assert_eq!(
+        sub_state
+            .try_get::<String>("", "state")
+            .expect("state value"),
+        "pending_payment"
+    );
 
     let audit = server.database.query_one(Statement::from_string(DatabaseBackend::Sqlite,
         "SELECT COUNT(*) AS count FROM auth_audit_log WHERE action IN ('driver_exemption_granted','subscription_discount_expired','vehicle_change_request_approved')".to_string()))
