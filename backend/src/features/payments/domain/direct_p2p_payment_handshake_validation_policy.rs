@@ -97,6 +97,39 @@ pub(crate) fn require_transfer_proof(
     Ok(())
 }
 
+/// Verify that a referenced proof file is a clean payment-proof object owned by the actor and bound to the trip.
+pub(crate) async fn verify_transfer_proof_file(
+    tx: &sea_orm::DatabaseTransaction,
+    proof_image_ref: &str,
+    actor_user_id: &str,
+    trip_id: &str,
+) -> Result<(), StandardError> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+    use crate::models::_entities::file_objects;
+    let file = file_objects::Entity::find()
+        .filter(file_objects::Column::FileRef.eq(proof_image_ref.trim()))
+        .one(tx)
+        .await
+        .map_err(database_error)?
+        .ok_or_else(|| StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()))?;
+    if file.scan_state != "clean" {
+        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+    }
+    if file.kind != "payment_proof_image" {
+        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+    }
+    if file.owner_user_id.as_deref() != Some(actor_user_id) {
+        return Err(StandardError::ForbiddenCode("ERR_FILE_ACCESS_FORBIDDEN".into()));
+    }
+    // When the file is bound to a trip, it must match the answering trip.
+    if let Some(context_id) = file.context_id.as_deref() {
+        if file.context_type == "trip" && context_id != trip_id {
+            return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+        }
+    }
+    Ok(())
+}
+
 /// Normalize and validate the only two answers accepted by the wire contract.
 pub(crate) fn normalized_answer(value: &str) -> Result<String, StandardError> {
     let answer = value.trim().to_ascii_lowercase();

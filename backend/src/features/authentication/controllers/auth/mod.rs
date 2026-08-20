@@ -1,3 +1,4 @@
+#[path = "../../application/authentication_security_and_password_recovery.rs"]
 pub mod authentication_security_and_password_recovery;
 pub mod dto;
 pub mod login;

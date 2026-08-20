@@ -194,7 +194,7 @@
 | driver | `DriverProfileDTO`, `DriverProfileUpdateRequestDTO`, `DriverDocumentUploadRequestDTO`, `DriverDocumentDTO`, `DriverKycSubmitRequestDTO`, `DriverStatusUpdateRequestDTO`, `DriverLocationUpdateRequestDTO`, `DriverBatchLocationUpdateRequestDTO`, `DriverDispatchOfferDTO`, `DriverDispatchOfferAcceptRequestDTO`, `DriverDispatchOfferDeclineRequestDTO`, `DriverTripArriveRequestDTO`, `DriverTripStartRequestDTO`, `DriverTripCompleteRequestDTO`, `DriverTripPaymentAnswerRequestDTO`, `DriverPanicCreateRequestDTO`, `DriverVehicleChangeRequestCreateRequestDTO`, `DriverVehicleChangeRequestDTO`, `DriverSupportTicketCreateRequestDTO` |
 | subscription | `DriverSubscriptionPlanDTO`, `DriverSubscriptionCheckoutRequestDTO`, `DriverSubscriptionCheckoutResponseDTO`, `DriverSubscriptionActiveDTO`, `DriverSubscriptionExemptionDTO`, `DriverSubscriptionDiscountDTO`, `MyPayWebhookSubscriptionActivationDTO` |
 | admin | `AdminAnalyticsOverviewDTO`, `AdminAnalyticsExportRequestDTO`, `AdminSettingsPatchRequestDTO`, `AdminSettingsItemDTO`, `AdminBreakPolicyDTO`, `AdminBreakPolicyUpsertRequestDTO`, `AdminBreakPolicyDisableRequestDTO`, `AdminKycDecisionRequestDTO`, `AdminDisputeDecisionRequestDTO`, `AdminVehicleTypeUpsertRequestDTO`, `AdminSubscriptionPlanUpsertRequestDTO`, `AdminDriverExemptionGrantRequestDTO`, `AdminSubscriptionDiscountGrantRequestDTO`, `AdminVehicleKycResetRequestDTO`, `AdminPromotionUpsertRequestDTO`, `AdminSupportTicketDecisionRequestDTO`, `AdminEmergencyDecisionRequestDTO`, `AdminH3QueueControlRequestDTO`, `AdminAuditLogEntryDTO`, `AdminCustomerViolationDTO`, `AdminCustomerViolationIncrementRequestDTO`, `AdminCustomerSuspensionRequestDTO`, `AdminCustomerReactivationRequestDTO`, `AdminViolationPointsResetRequestDTO`, `AdminSubscriptionDayCreditGrantRequestDTO`, `EmailTemplateDTO` |
-| files | `FileObjectDTO`, `FileUploadCreateRequestDTO`, `FileSignedAccessRequestDTO`, `FileSignedAccessResponseDTO` |
+| files | `FileObjectDTO`, `FileUploadCreateRequestDTO`, `FileUploadIntentResponseDTO`, `FileSignedAccessRequestDTO`, `FileSignedAccessResponseDTO` |
 | notifications | `PushDeviceRegistrationRequestDTO`, `PushDeviceDTO`, `NotificationOutboxDTO` |
 | websocket payloads | `DispatchOfferDecisionEventDTO`, `DriverLocationEventDTO`, `DriverHeartbeatEventDTO`, `DriverStatusEventDTO`, `TripCancelEventDTO`, `TripMessageSendEventDTO`, `SupportTypingEventDTO`, `DispatchRideRequestEventDTO`, `DispatchTripAssignedEventDTO`, `TripStatusChangedEventDTO`, `TripCancelledEventDTO`, `DriverLocationBroadcastEventDTO`, `DriverArrivedEventDTO`, `TripEtaEventDTO`, `TripMessageCreatedEventDTO`, `TripMessageDeliveredEventDTO`, `TripConversationFrozenEventDTO`, `PaymentAwaitingCustomerAnswerEventDTO`, `PaymentAwaitingDriverConfirmationEventDTO`, `PaymentConfirmedEventDTO`, `PaymentDisputedEventDTO`, `DirectP2PDriverCredentialsVisibleEventDTO`, `DirectP2PRiderInfoConsentChangedEventDTO`, `PanicActivatedEventDTO`, `PanicResolvedEventDTO`, `SupportTicketCreatedEventDTO`, `SupportTicketUpdatedEventDTO`, `MonitorMetricsEventDTO`, `MonitorH3CellStatusEventDTO`, `MonitorDriverHeartbeatEventDTO`, `SettingsChangedEventDTO` |
 | shared envelopes | `ApiSuccessEnvelopeDTO`, `ApiErrorEnvelopeDTO`, `PagedListResponseDTO`, `WsEventEnvelopeDTO` |
@@ -231,6 +231,7 @@
 | `DriverVehicleChangeRequestDTO` | `id`, `driver_id`, `requested_vehicle_type_id`, `status`, `reason`, `review_notes?`, `reviewed_by_admin_id?`, `created_at`, `updated_at` |
 | `DirectP2PRiderInfoConsentChangedEventDTO` | `trip_id`, `consent`, `changed_at` |
 | `FileObjectDTO` | `file_ref`, `kind`, `owner_user_id?`, `context_type`, `context_id?`, `mime_type`, `size_bytes`, `sha256`, `scan_state`, `retention_class`, `created_at`, `expires_at?` |
+| `FileUploadIntentResponseDTO` | `file`, `upload_url`, `upload_headers`, `upload_expires_at` |
 | `FileSignedAccessResponseDTO` | `file_ref`, `signed_url`, `expires_at` |
 | `PushDeviceDTO` | `id`, `user_id`, `platform`, `provider`, `token_hash`, `enabled`, `last_seen_at`, `created_at` |
 | `NotificationOutboxDTO` | `id`, `user_id`, `event_kind`, `channel`, `status`, `attempts`, `created_at`, `delivered_at?` |
@@ -466,7 +467,8 @@ The server timeout sweep uses `payment_handshake_timeout_seconds` and opens `dis
 | --- | --- | --- | --- | --- | --- |
 | POST | `/api/me/push-devices` | `notifications.registerPushDevice` | bearer | `PushDeviceRegistrationRequestDTO` | `PushDeviceDTO` |
 | DELETE | `/api/me/push-devices/{device_id}` | `notifications.disablePushDevice` | bearer | none | `ApiSuccessEnvelopeDTO` |
-| POST | `/api/files/uploads` | `files.createUploadIntent` | bearer | `FileUploadCreateRequestDTO` | `FileObjectDTO` |
+| POST | `/api/files/uploads` | `files.createUploadIntent` | bearer | `FileUploadCreateRequestDTO` | `FileUploadIntentResponseDTO` |
+| POST | `/api/files/{file_ref}/complete` | `files.completeUpload` | bearer | none | `FileObjectDTO` |
 | POST | `/api/files/{file_ref}/signed-access` | `files.createSignedAccess` | bearer | `FileSignedAccessRequestDTO` | `FileSignedAccessResponseDTO` |
 
 ## 6) WebSocket Contracts
@@ -909,6 +911,7 @@ Estimates are stateless: `customer.tripEstimate` derives a quote server-side and
 | REST rate limit throttle | `rate_limit_events`, auth audit عند مسارات المصادقة، `Retry-After` calculation | credential-specific error detail أو أي كشف account enumeration |
 | driver document upload | document row, driver status shift, audit | file upload retries after commit |
 | file upload intent | `file_objects` pending row, checksum metadata, retention class, audit | binary file bytes in SQLite, raw object key in response |
+| file upload completion | object-storage HEAD verification, clean-state transition, upload audit | accepting a missing, wrong-size, or wrong-checksum object |
 | signed file access | `file_access_audit`, short-lived signed URL metadata | signed URL longer than `file_signed_access_ttl_seconds`, raw object key reveal |
 | driver final approval | driver row, queue marker reset, KYC approval audit; إذا كانت `promo_campaign_active = true` ضمن النطاق تنشأ تلقائياً `driver_subscription_exemptions` بمدة `promo_campaign_free_months` ومصدر `SYSTEM_PROMO` | dispatch generation before commit |
 | vehicle type create with default plans | vehicle type row, default subscription plans, default plan prices, audit | committing vehicle type without matching default plans |

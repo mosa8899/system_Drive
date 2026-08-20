@@ -8,6 +8,7 @@ import type { ApiErrorPayloadDTO } from '../errors';
 import type { GeoPointDTO } from './trips';
 
 export * from './trips';
+export * from './operational_support_file_notification_contracts';
 export { GeoPointDTO };
 
 export interface ApiSuccessEnvelopeDTO<T = unknown> {

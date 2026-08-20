@@ -40,6 +40,10 @@ side-effect writes happen inside explicit transactions opened by the policy.
 | `direct_p2p_dispute_management_policy.rs` | admin dispute assignment/resolution, Direct P2P payment listing, and visibility audit (§8.10/§9.6/§10) |
 | `direct_p2p_customer_violation_points_policy.rs` | append-only violation evidence, threshold calculation, and automatic suspension delegation (§17) |
 | `direct_p2p_customer_account_suspension_policy.rs` | customer suspension/reactivation, token invalidation, refresh-token revocation, and reset markers (§17) |
+| `../features/trips/domain/customer_trip_operational_actions_policy.rs` | completed-trip rating and participant-bound panic invariants |
+| `../features/support/domain/support_ticket_lifecycle_policy.rs` | ticket ownership, encrypted messages, reply idempotency, and reopen rules |
+| `../features/notifications/domain/push_device_registration_policy.rs` | token fingerprinting, ownership guard, and revocation |
+| `../features/files/domain/file_object_intent_policy.rs` | upload intent, pending→clean, retention mapping, checksum guards, signed-access audit (§5.6/§9.8/§10) |
 
 ## Internal Dependencies
 Domain modules may import each other's pure helpers and the shared error type;

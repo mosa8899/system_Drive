@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "driver-main-window-capability",
+  "description": "Minimum driver main-window plugin permissions.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "store:default",
+    "stronghold:default",
+    "websocket:default"
+  ]
+}

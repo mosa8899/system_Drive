@@ -22,6 +22,7 @@ Contract files depend only on sibling enum/error modules and TypeScript type imp
 | --- | --- |
 | `index.ts` | shared REST envelopes, identity, driver, admin, payment, and support contracts |
 | `trips.ts` | trip, dispatch, location, lifecycle, and payment event payload contracts |
+| `operational_support_file_notification_contracts.ts` | support, panic, rating, file-upload, device, and driver-operation DTOs |
 | `map.md` | registry and contract synchronization rules |
 
 ## Rules
