@@ -41,7 +41,10 @@ export class SystemDriveAuthenticatedRestTransport {
   public constructor(options: SystemDriveAuthenticatedRestTransportOptions) {
     this.apiBaseUrl = options.apiBaseUrl.replace(/\/$/, '');
     this.secureSessionStorage = options.secureSessionStorage;
-    this.fetchImplementation = options.fetchImplementation ?? fetch;
+    // Tauri WebViews may enforce Window as fetch's receiver. Binding the
+    // default global keeps the transport safe when it calls the injected
+    // function through a class property; test adapters remain injectable.
+    this.fetchImplementation = options.fetchImplementation ?? globalThis.fetch.bind(globalThis);
   }
 
   /** Executes a non-authenticated API request and unwraps the canonical envelope. */

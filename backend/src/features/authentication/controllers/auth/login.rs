@@ -80,6 +80,7 @@ async fn issue_pair(
     role: &str,
     gender: &str,
     token_version: u32,
+    permissions_mask: i64,
 ) -> Result<IssuedTokenPair, StandardError> {
     let secret = security::jwt_secret()?;
     let config = jwt_config();
@@ -109,6 +110,7 @@ async fn issue_pair(
                 role: role.to_string(),
                 gender: gender.to_string(),
                 token_version: i64::from(token_version),
+                permissions_mask,
             },
         },
     })
@@ -224,7 +226,7 @@ pub async fn register_customer(
     )
     .await?;
     Ok(Json(envelope(
-        issue_pair(&ctx, &user_id, "customer", &body.gender, 0)
+        issue_pair(&ctx, &user_id, "customer", &body.gender, 0, 0)
             .await?
             .response,
     )))
@@ -346,7 +348,7 @@ pub async fn register_driver(
     )
     .await?;
     Ok(Json(envelope(
-        issue_pair(&ctx, &user_id, "driver", &body.gender, 0)
+        issue_pair(&ctx, &user_id, "driver", &body.gender, 0, 0)
             .await?
             .response,
     )))
@@ -398,6 +400,7 @@ pub async fn login(
             &user.role,
             &user.gender,
             user.token_version as u32,
+            user.permissions_mask,
         )
         .await?
         .response,
@@ -441,6 +444,7 @@ pub async fn refresh_token(
         &user.role,
         &user.gender,
         user.token_version as u32,
+        user.permissions_mask,
     )
     .await?;
     let mut stored = stored.into_active_model();
@@ -529,5 +533,24 @@ pub async fn get_session(
         role: user.role,
         gender: user.gender,
         token_version: user.token_version,
+        permissions_mask: user.permissions_mask,
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AuthSession;
+
+    #[test]
+    fn admin_session_serializes_permissions_mask_for_permission_aware_clients() {
+        let session = AuthSession {
+            user_id: "admin-1".into(),
+            role: "admin".into(),
+            gender: "female".into(),
+            token_version: 4,
+            permissions_mask: 4096,
+        };
+        let json = serde_json::to_value(session).expect("session serializes");
+        assert_eq!(json["permissions_mask"], 4096);
+    }
 }

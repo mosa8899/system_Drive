@@ -72,6 +72,7 @@ pub struct AuthSession {
     pub role: String,
     pub gender: String,
     pub token_version: i64,
+    pub permissions_mask: i64,
 }
 
 #[derive(Debug, Serialize)]

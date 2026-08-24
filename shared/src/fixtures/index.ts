@@ -29,6 +29,7 @@ export const customerRegisterResponseFixture: AuthTokenPairDTO = {
     role: 'customer',
     gender: 'female',
     token_version: 0,
+    permissions_mask: 0,
   },
 };
 
@@ -60,5 +61,6 @@ export const driverRegisterResponseFixture: AuthTokenPairDTO = {
     role: 'driver',
     gender: 'male',
     token_version: 0,
+    permissions_mask: 0,
   },
 };

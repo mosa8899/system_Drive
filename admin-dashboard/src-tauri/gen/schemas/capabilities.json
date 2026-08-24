@@ -1,0 +1,1 @@
+{"admin-main-window-capability":{"identifier":"admin-main-window-capability","description":"Least-privilege capabilities for the System Drive admin window","local":true,"windows":["main"],"permissions":["core:default","stronghold:default","websocket:default"]}}

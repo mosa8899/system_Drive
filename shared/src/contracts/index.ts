@@ -42,6 +42,7 @@ export interface AuthSessionDTO {
   role: Role;
   gender: Gender;
   token_version: number;
+  permissions_mask: number;
 }
 
 export interface AuthTokenPairDTO {

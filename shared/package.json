@@ -15,6 +15,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "test:transport-fetch-binding": "npm run build && npx --yes tsx src/api/SystemDrive_AuthenticatedRestTransport_FetchBinding_RegressionTest.ts",
     "clean": "rimraf dist",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

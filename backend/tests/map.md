@@ -33,6 +33,7 @@ credentials; they must not use developer databases or external providers.
 | file | responsibility |
 | --- | --- |
 | `map.md` | Registry and rules for the backend integration-test module. |
+| `admin_dashboard_cors_network_integration.rs` | Isolated HTTP CORS preflight and dashboard-origin regression contract. |
 | `shared_runtime_roundtrips.rs` | Shared runtime cryptography, JWT, and migration invariants. |
 | `trip_conversation_network_integration.rs` | Conversation, catalog, KYC, subscription, and vehicle-change network contracts. |
 | `trip_dispatch_network_integration.rs` | Trip creation, durable dispatch, offer FSM, timeout, and dispatch recovery contracts. |

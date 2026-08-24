@@ -207,6 +207,7 @@
 | `ApiErrorEnvelopeDTO` | `error.code`, `error.message`, `error.fields?`, `error.retryable`, `error.request_id` |
 | `PagedListResponseDTO` | `items`, `page`, `page_size`, `total_items`, `total_pages` |
 | `AuthTokenPairDTO` | `access_token`, `refresh_token`, `token_type`, `expires_in`, `session` |
+| `AuthSessionDTO` | `user_id`, `role`, `gender`, `token_version`, `permissions_mask` |
 | `CustomerTripEstimateResponseDTO` | `estimate_id`, `vehicle_type_id`, `gender`, `pickup_h3_cell_8`, `quoted_currency`, `quoted_base_fare`, `quoted_total_fare`, `estimated_distance_km`, `estimated_duration_min`, `routing_source`, `routing_confidence`, `expires_at` |
 | `TripDTO` | `id`, `estimate_id`, `trip_state`, `customer_id`, `driver_id?`, `gender`, `vehicle_type_id`, `settlement_method`, `applied_promo_id?`, `quoted_discount_amount?`, `pickup_h3_cell_8`, `pickup`, `dropoff`, `quoted_currency`, `quoted_base_fare`, `quoted_total_fare`, `dispatch_ring`, `created_at`, `assigned_at?`, `started_at?`, `completed_at?`, `cancelled_at?` |
 | `CustomerActiveTripResponseDTO` | كل حقول `TripDTO`، ويُضاف إليها `driver?` (كائن يظهر فقط من `driver_assigned` فما بعد): `driver.driver_id`, `driver.full_name`, `driver.phone`, `driver.vehicle_brand`, `driver.vehicle_model`, `driver.vehicle_color`, `driver.vehicle_plate_number` |

@@ -32,6 +32,7 @@ React, application route code, or any concrete Tauri plugin.
 | --- | --- |
 | `SystemDrive_SecureSessionStorage_Contract.ts` | secure token-storage interface and session snapshot |
 | `SystemDrive_AuthenticatedRestTransport_Client.ts` | REST envelopes, bearer refresh, and typed failures |
+| `SystemDrive_AuthenticatedRestTransport_FetchBinding_RegressionTest.ts` | regression proof for Window-bound fetch calls |
 | `SystemDrive_RealtimeConnection_Manager.ts` | socket lifecycle, subscriptions, and reconnect state |
 | `SystemDrive_IdempotencyRequestIdentifier_Generator.ts` | UUID-like client request identity generation |
 | `map.md` | module ownership and layering rules |
