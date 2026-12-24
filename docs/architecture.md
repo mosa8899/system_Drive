@@ -1,5 +1,8 @@
 ﻿# الوثيقة المرجعية المعمارية للمشروع
 
+> **English overview:** [README.md](../README.md). This deep reference document is currently written in Arabic.
+
+
 هذا الملف يشرح السياق المعماري وسلوك المنتج على مستوى العمل. أي enum أو DTO أو endpoint أو event أو FSM أو ERD أو fixture أو error catalog مضبوط حرفيًا في `docs/contracts.md`، وهو المرجع التنفيذي الحاكم. هذا الملف لا يضيف تعريفات حاكمة جديدة؛ دوره تفسير الأثر التشغيلي لما ثُبّت في العقد. إذا ظهر تعارض بين السرد هنا والعقد هناك، فالعقد هو الذي يفوز.
 
 ## الهدف العام
