@@ -3,6 +3,3 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/mosa8899/darb/security/advisories/new
     about: Please report security issues privately, not in public issues.
-  - name: Codex for Open Source
-    url: https://developers.openai.com/community/codex-for-oss
-    about: Official information about the OpenAI Codex for Open Source program.
