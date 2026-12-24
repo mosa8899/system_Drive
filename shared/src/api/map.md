@@ -3,7 +3,7 @@
 ## Overview
 
 This module centralizes typed communication between the Tauri applications and the
-System Drive backend. It hides bearer-token refresh, REST envelopes, reconnect
+Darb backend. It hides bearer-token refresh, REST envelopes, reconnect
 signals, and idempotent request identifiers from presentation components.
 
 ## Module Architecture Pattern

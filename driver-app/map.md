@@ -2,7 +2,7 @@
 
 ## Overview
 
-This Tauri desktop application is the driver-facing System Drive client. It covers
+This Tauri desktop application is the driver-facing Darb client. It covers
 driver authentication, KYC, presence, dispatch, location recovery, trip lifecycle,
 conversation, direct settlement, support, panic, and vehicle-change workflows.
 

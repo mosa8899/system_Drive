@@ -1,6 +1,6 @@
-<!-- System Drive admin shell icon: teal secure-drive tile with a white route mark. -->
+<!-- Darb admin shell icon: teal secure-drive tile with a white route mark. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
-  <title id="title">System Drive Admin</title>
+  <title id="title">Darb Admin</title>
   <rect width="1024" height="1024" rx="224" fill="#0d7772"/>
   <path fill="#ffffff" d="M256 304c0-26.51 21.49-48 48-48h416c26.51 0 48 21.49 48 48v416c0 26.51-21.49 48-48 48H304c-26.51 0-48-21.49-48-48V304Zm96 64v288h320V368H352Zm64 64h192v64H416v-64Zm0 112h128v64H416v-64Z"/>
   <circle cx="736" cy="736" r="52" fill="#f4c95d"/>

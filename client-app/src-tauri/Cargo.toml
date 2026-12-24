@@ -1,7 +1,8 @@
 [package]
 name = "system-drive-customer-desktop"
 version = "0.1.0"
-description = "System Drive customer desktop application"
+description = "Darb customer desktop application"
+license = "MIT"
 edition = "2021"
 rust-version = "1.77"
 

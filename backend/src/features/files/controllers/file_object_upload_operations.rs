@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    controllers::{auth::authentication_security_and_password_recovery as security, error::StandardError},
+    controllers::{
+        auth::authentication_security_and_password_recovery as security, error::StandardError,
+    },
     domain::file_object_intent_policy as policy,
     models::_entities::file_objects,
 };
@@ -27,7 +29,10 @@ struct ApiEnvelope<T> {
     request_id: String,
 }
 fn envelope<T>(data: T) -> ApiEnvelope<T> {
-    ApiEnvelope { data, request_id: Uuid::new_v4().to_string() }
+    ApiEnvelope {
+        data,
+        request_id: Uuid::new_v4().to_string(),
+    }
 }
 
 #[derive(Debug, Deserialize)]

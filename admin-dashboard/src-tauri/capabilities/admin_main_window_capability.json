@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "admin-main-window-capability",
-  "description": "Least-privilege capabilities for the System Drive admin window",
+  "description": "Least-privilege capabilities for the Darb admin window",
   "windows": ["main"],
   "permissions": ["core:default", "stronghold:default", "websocket:default"]
 }

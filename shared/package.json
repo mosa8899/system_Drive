@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@system-drive/shared",
   "version": "0.1.0",
   "private": true,
@@ -22,5 +22,7 @@
   "devDependencies": {
     "typescript": "^5.4.0",
     "rimraf": "^5.0.0"
-  }
+  },
+  "description": "Darb shared TypeScript contracts, enums, permissions, DTOs, and fixtures",
+  "license": "MIT"
 }

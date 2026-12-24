@@ -21,5 +21,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running System Drive admin dashboard");
+        .expect("error while running Darb admin dashboard");
 }

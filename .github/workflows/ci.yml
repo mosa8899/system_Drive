@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Rust backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+
+  frontend:
+    name: Shared contracts and Tauri frontends
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            shared/package-lock.json
+            admin-dashboard/package-lock.json
+            client-app/package-lock.json
+            driver-app/package-lock.json
+      - name: Build shared contracts
+        run: |
+          npm ci --prefix shared
+          npm run build --prefix shared
+      - name: Admin dashboard
+        run: |
+          npm ci --prefix admin-dashboard
+          npm run typecheck --prefix admin-dashboard
+          npm run build --prefix admin-dashboard
+      - name: Customer app
+        run: |
+          npm ci --prefix client-app
+          npm run typecheck --prefix client-app
+          npm run build --prefix client-app
+      - name: Driver app
+        run: |
+          npm ci --prefix driver-app
+          npm run typecheck --prefix driver-app
+          npm run build --prefix driver-app

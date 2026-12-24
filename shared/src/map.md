@@ -3,7 +3,7 @@
 ## Overview
 
 This module provides reusable TypeScript contracts and frontend runtime services for
-the System Drive desktop applications. It contains no application screens and keeps
+the Darb desktop applications. It contains no application screens and keeps
 all wire shapes aligned with `docs/contracts.md`.
 
 ## Module Architecture Pattern

@@ -1,8 +1,10 @@
-﻿[package]
+[package]
 name = "shared-runtime"
+description = "Darb shared Rust runtime primitives"
 version = "0.1.0"
 edition = "2021"
 publish = false
+license = "MIT"
 
 [lib]
 name = "system_drive_shared_runtime"

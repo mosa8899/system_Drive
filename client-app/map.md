@@ -2,7 +2,7 @@
 
 ## Overview
 
-This Tauri desktop application is the customer-facing System Drive client. It
+This Tauri desktop application is the customer-facing Darb client. It
 orchestrates booking, active-trip recovery, conversation, direct settlement,
 support, and panic workflows without owning backend policy.
 

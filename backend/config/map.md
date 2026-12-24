@@ -3,7 +3,7 @@
 ## Overview
 
 This directory contains environment-specific Loco server configuration for the
-System Drive backend. The YAML files control database connectivity, logging,
+Darb backend. The YAML files control database connectivity, logging,
 HTTP binding, and middleware policy without embedding those concerns in Rust.
 
 ## Module Architecture Pattern

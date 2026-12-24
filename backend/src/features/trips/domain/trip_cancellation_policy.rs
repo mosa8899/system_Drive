@@ -39,9 +39,12 @@ pub(crate) async fn cancel_trip(
     trip_id: &str,
     reason_code: Option<&str>,
 ) -> Result<TripCancelOutcome, StandardError> {
-    // Keep the state read and cancellation write in one transaction. Without
-    // this, concurrent customer/driver retries can both observe an active trip
-    // and publish duplicate `trip.cancelled` events.
+    // Keep the state read and cancellation write in one transaction and
+    // serialize concurrent mutations on SQLite's single-writer deployment.
+    // Without this, concurrent customer/driver retries can both observe an
+    // active trip and race on the first write, or publish duplicate
+    // `trip.cancelled` events.
+    let _write_guard = crate::runtime::SQLITE_WRITE_LOCK.lock().await;
     let tx = ctx.db.begin().await.map_err(database_error)?;
     let trip = trips::Entity::find_by_id(trip_id)
         .one(&tx)

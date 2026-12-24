@@ -24,7 +24,7 @@ export function SystemDriveCustomerAuthenticationScreen(
   const submit = (event: FormEvent) => { event.preventDefault(); login.mutate(); };
 
   return <section className="system-drive-panel">
-    <h1>System Drive</h1>
+    <h1>Darb</h1>
     <p>تسجيل دخول العميل</p>
     <form onSubmit={submit} className="system-drive-form">
       <label>البريد أو الهاتف<input value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></label>

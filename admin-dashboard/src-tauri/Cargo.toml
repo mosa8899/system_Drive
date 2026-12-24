@@ -1,7 +1,8 @@
 [package]
 name = "system-drive-admin-dashboard"
 version = "0.1.0"
-description = "System Drive operational administration dashboard"
+description = "Darb operational administration dashboard"
+license = "MIT"
 edition = "2021"
 rust-version = "1.77"
 

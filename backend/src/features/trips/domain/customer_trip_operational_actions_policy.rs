@@ -49,7 +49,9 @@ pub(crate) async fn create_trip_rating(
     comment: Option<&str>,
 ) -> Result<(), StandardError> {
     if !(1..=5).contains(&rating) {
-        return Err(StandardError::BadRequest("rating must be between 1 and 5".into()));
+        return Err(StandardError::BadRequest(
+            "rating must be between 1 and 5".into(),
+        ));
     }
     let transaction = db.begin().await.map_err(database_error)?;
     let trip = owned_customer_trip(&transaction, customer_id, trip_id).await?;
@@ -86,7 +88,10 @@ pub(crate) async fn create_trip_rating(
     let mut active_trip = trip.into_active_model();
     active_trip.trip_state = Set("rated".into());
     active_trip.rated_at = Set(Some(now.to_string()));
-    active_trip.update(&transaction).await.map_err(database_error)?;
+    active_trip
+        .update(&transaction)
+        .await
+        .map_err(database_error)?;
     transaction.commit().await.map_err(database_error)
 }
 
@@ -199,7 +204,9 @@ async fn trip_for_actor<C: sea_orm::ConnectionTrait>(
                 .map_err(database_error)?
                 .ok_or_else(|| StandardError::NotFound("trip not found".into()))
         }
-        _ => Err(StandardError::Forbidden("trip participant role required".into())),
+        _ => Err(StandardError::Forbidden(
+            "trip participant role required".into(),
+        )),
     }
 }
 
@@ -217,7 +224,10 @@ fn validate_location(lat: f64, lng: f64, accuracy_m: Option<f64>) -> Result<(), 
 }
 
 /// Trims an optional comment and rejects content that exceeds the contract UI limit.
-fn normalize_optional_text(value: Option<&str>, maximum_length: usize) -> Result<Option<String>, StandardError> {
+fn normalize_optional_text(
+    value: Option<&str>,
+    maximum_length: usize,
+) -> Result<Option<String>, StandardError> {
     match value.map(str::trim).filter(|value| !value.is_empty()) {
         Some(value) if value.chars().count() > maximum_length => {
             Err(StandardError::BadRequest("comment is too long".into()))

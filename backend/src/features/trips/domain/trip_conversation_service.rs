@@ -74,6 +74,7 @@ pub(crate) async fn read_or_create(
     actor: &AuthenticatedUser,
     trip_id: &str,
 ) -> Result<TripConversationReadResponse, StandardError> {
+    let _write_guard = crate::runtime::SQLITE_WRITE_LOCK.lock().await;
     let transaction = db.begin().await.map_err(database_error)?;
     let authorized = authorize_participant(&transaction, actor, trip_id).await?;
     let conversation = ensure_conversation(&transaction, &authorized.trip).await?;
@@ -101,6 +102,9 @@ pub(crate) async fn send(
     request: TripMessageCreateRequest,
 ) -> Result<TripMessageSendOutcome, StandardError> {
     validate_message_request(&request)?;
+    // Serialize message writes on SQLite's single-writer deployment so the
+    // per-conversation sequence allocation and duplicate checks cannot race.
+    let _write_guard = crate::runtime::SQLITE_WRITE_LOCK.lock().await;
     for attempt in 0..MAX_WRITE_RETRIES {
         match send_once(db, cipher, actor, trip_id, &request).await {
             Ok(outcome) => return Ok(outcome),

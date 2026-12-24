@@ -7,9 +7,7 @@
 //! short-lived URL. All timestamps use server time.
 
 use chrono::{Duration, Utc};
-use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Set,
-};
+use sea_orm::{ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Set};
 use uuid::Uuid;
 
 use crate::{
@@ -133,13 +131,17 @@ pub async fn complete_upload(
         .ok_or_else(|| StandardError::NotFoundCode("ERR_FILE_UPLOAD_INVALID".into()))?;
 
     if file.owner_user_id.as_deref() != Some(actor_user_id) && !is_admin_role(actor_role) {
-        return Err(StandardError::ForbiddenCode("ERR_FILE_ACCESS_FORBIDDEN".into()));
+        return Err(StandardError::ForbiddenCode(
+            "ERR_FILE_ACCESS_FORBIDDEN".into(),
+        ));
     }
     if file.scan_state == "clean" {
         return Ok(file);
     }
     if file.scan_state != "pending" {
-        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+        return Err(StandardError::BadRequestCode(
+            "ERR_FILE_UPLOAD_INVALID".into(),
+        ));
     }
 
     let now = Utc::now().naive_utc().to_string();
@@ -169,7 +171,9 @@ pub async fn create_signed_access(
     user_agent: &str,
 ) -> Result<(String, String), StandardError> {
     if input.purpose.trim().is_empty() {
-        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+        return Err(StandardError::BadRequestCode(
+            "ERR_FILE_UPLOAD_INVALID".into(),
+        ));
     }
     let file = file_objects::Entity::find()
         .filter(file_objects::Column::FileRef.eq(file_ref))
@@ -179,7 +183,9 @@ pub async fn create_signed_access(
         .ok_or_else(|| StandardError::NotFoundCode("ERR_FILE_UPLOAD_INVALID".into()))?;
 
     if file.scan_state != "clean" {
-        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+        return Err(StandardError::BadRequestCode(
+            "ERR_FILE_UPLOAD_INVALID".into(),
+        ));
     }
 
     authorize_view(db, &file, actor_user_id, actor_role).await?;
@@ -215,17 +221,22 @@ fn validate_kind(kind: &str) -> Result<(), StandardError> {
     if ALLOWED_KINDS.contains(&kind) {
         Ok(())
     } else {
-        Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()))
+        Err(StandardError::BadRequestCode(
+            "ERR_FILE_UPLOAD_INVALID".into(),
+        ))
     }
 }
 
 fn validate_mime(mime: &str) -> Result<(), StandardError> {
     let trimmed = mime.trim();
     if trimmed.is_empty() || !trimmed.contains('/') {
-        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+        return Err(StandardError::BadRequestCode(
+            "ERR_FILE_UPLOAD_INVALID".into(),
+        ));
     }
     // Accept any image/* plus pdf; otherwise still allow but require slash.
-    if ALLOWED_MIME_PREFIXES.iter().any(|p| trimmed.starts_with(p)) || trimmed.starts_with("image/") {
+    if ALLOWED_MIME_PREFIXES.iter().any(|p| trimmed.starts_with(p)) || trimmed.starts_with("image/")
+    {
         Ok(())
     } else {
         // For support_attachments etc, be permissive beyond image/pdf.
@@ -235,7 +246,9 @@ fn validate_mime(mime: &str) -> Result<(), StandardError> {
 
 fn validate_size(size: i32) -> Result<(), StandardError> {
     if size <= 0 || size > 10 * 1024 * 1024 {
-        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+        return Err(StandardError::BadRequestCode(
+            "ERR_FILE_UPLOAD_INVALID".into(),
+        ));
     }
     Ok(())
 }
@@ -243,7 +256,9 @@ fn validate_size(size: i32) -> Result<(), StandardError> {
 fn validate_sha256(sha: &str) -> Result<(), StandardError> {
     let t = sha.trim().to_lowercase();
     if t.len() != 64 || !t.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+        return Err(StandardError::BadRequestCode(
+            "ERR_FILE_UPLOAD_INVALID".into(),
+        ));
     }
     Ok(())
 }
@@ -251,7 +266,9 @@ fn validate_sha256(sha: &str) -> Result<(), StandardError> {
 fn validate_context_type(ctx: &str) -> Result<(), StandardError> {
     let t = ctx.trim();
     if t.is_empty() || t.len() > 64 {
-        return Err(StandardError::BadRequestCode("ERR_FILE_UPLOAD_INVALID".into()));
+        return Err(StandardError::BadRequestCode(
+            "ERR_FILE_UPLOAD_INVALID".into(),
+        ));
     }
     Ok(())
 }
@@ -268,7 +285,10 @@ fn retention_for_kind(kind: &str) -> &'static str {
 }
 
 fn is_admin_role(role: &str) -> bool {
-    matches!(role, "admin" | "super_admin" | "support_agent" | "analyst" | "fleet_operator")
+    matches!(
+        role,
+        "admin" | "super_admin" | "support_agent" | "analyst" | "fleet_operator"
+    )
 }
 
 async fn authorize_view(
@@ -289,9 +309,13 @@ async fn authorize_view(
             let trip = trips::Entity::find_by_id(trip_id)
                 .one(db)
                 .await
-                .map_err(|e| StandardError::InternalServerError(format!("trip lookup failure: {e}")))?;
+                .map_err(|e| {
+                    StandardError::InternalServerError(format!("trip lookup failure: {e}"))
+                })?;
             if let Some(trip) = trip {
-                if trip.customer_id == actor_user_id || trip.driver_id.as_deref() == Some(actor_user_id) {
+                if trip.customer_id == actor_user_id
+                    || trip.driver_id.as_deref() == Some(actor_user_id)
+                {
                     return Ok(());
                 }
             }
@@ -299,5 +323,7 @@ async fn authorize_view(
             // Fallback: if proof is not bound to trip_id, deny.
         }
     }
-    Err(StandardError::ForbiddenCode("ERR_FILE_ACCESS_FORBIDDEN".into()))
+    Err(StandardError::ForbiddenCode(
+        "ERR_FILE_ACCESS_FORBIDDEN".into(),
+    ))
 }

@@ -2,10 +2,10 @@ use axum::routing::{get, patch, post};
 use loco_rs::controller::Routes;
 
 use super::auth;
+use super::customer_and_driver_support_ticket_operations as support_tickets;
+use super::customer_and_driver_trip_operational_actions as trip_operations;
 use super::customer_trip_creation as customer_trips;
 use super::customer_trip_tracking_and_history as customer_tracking;
-use super::customer_and_driver_trip_operational_actions as trip_operations;
-use super::customer_and_driver_support_ticket_operations as support_tickets;
 use super::driver_dispatch_offers as driver_dispatch;
 use super::driver_kyc_profile_management as driver_kyc;
 use super::driver_presence_status_and_location as driver_presence;
@@ -52,33 +52,84 @@ pub fn all_routes() -> Vec<Routes> {
 /// File object upload + signed-access routes (contracts.md §5.6).
 pub fn file_object_routes() -> Routes {
     Routes::new()
-        .add("/api/v1/files/uploads", post(super::file_object_upload_operations::create_upload_intent))
-        .add("/api/v1/files/{file_ref}/complete", post(super::file_object_upload_operations::complete_upload))
-        .add("/api/v1/files/{file_ref}/signed-access", post(super::file_object_upload_operations::create_signed_access))
+        .add(
+            "/api/v1/files/uploads",
+            post(super::file_object_upload_operations::create_upload_intent),
+        )
+        .add(
+            "/api/v1/files/{file_ref}/complete",
+            post(super::file_object_upload_operations::complete_upload),
+        )
+        .add(
+            "/api/v1/files/{file_ref}/signed-access",
+            post(super::file_object_upload_operations::create_signed_access),
+        )
 }
 
 /// Shared native-app notification device routes (contracts.md §5.6).
 pub fn native_push_device_routes() -> Routes {
     Routes::new()
-        .add("/api/v1/me/push-devices", post(super::native_push_device_registration::register))
-        .add("/api/v1/me/push-devices/{device_id}", axum::routing::delete(super::native_push_device_registration::disable))
+        .add(
+            "/api/v1/me/push-devices",
+            post(super::native_push_device_registration::register),
+        )
+        .add(
+            "/api/v1/me/push-devices/{device_id}",
+            axum::routing::delete(super::native_push_device_registration::disable),
+        )
 }
 
 /// Customer and driver owner-only support ticket routes (contracts.md §5.2/§5.3).
 pub fn support_ticket_routes() -> Routes {
     Routes::new()
-        .add("/api/v1/customer/support-tickets", get(support_tickets::customer_list))
-        .add("/api/v1/customer/support-tickets", post(support_tickets::customer_create))
-        .add("/api/v1/customer/support-tickets/{ticket_id}", get(support_tickets::customer_get))
-        .add("/api/v1/customer/support-tickets/{ticket_id}/messages", get(support_tickets::customer_messages))
-        .add("/api/v1/customer/support-tickets/{ticket_id}/messages", post(support_tickets::customer_reply))
-        .add("/api/v1/customer/support-tickets/{ticket_id}/reopen", post(support_tickets::customer_reopen))
-        .add("/api/v1/driver/support-tickets", get(support_tickets::driver_list))
-        .add("/api/v1/driver/support-tickets", post(support_tickets::driver_create))
-        .add("/api/v1/driver/support-tickets/{ticket_id}", get(support_tickets::driver_get))
-        .add("/api/v1/driver/support-tickets/{ticket_id}/messages", get(support_tickets::driver_messages))
-        .add("/api/v1/driver/support-tickets/{ticket_id}/messages", post(support_tickets::driver_reply))
-        .add("/api/v1/driver/support-tickets/{ticket_id}/reopen", post(support_tickets::driver_reopen))
+        .add(
+            "/api/v1/customer/support-tickets",
+            get(support_tickets::customer_list),
+        )
+        .add(
+            "/api/v1/customer/support-tickets",
+            post(support_tickets::customer_create),
+        )
+        .add(
+            "/api/v1/customer/support-tickets/{ticket_id}",
+            get(support_tickets::customer_get),
+        )
+        .add(
+            "/api/v1/customer/support-tickets/{ticket_id}/messages",
+            get(support_tickets::customer_messages),
+        )
+        .add(
+            "/api/v1/customer/support-tickets/{ticket_id}/messages",
+            post(support_tickets::customer_reply),
+        )
+        .add(
+            "/api/v1/customer/support-tickets/{ticket_id}/reopen",
+            post(support_tickets::customer_reopen),
+        )
+        .add(
+            "/api/v1/driver/support-tickets",
+            get(support_tickets::driver_list),
+        )
+        .add(
+            "/api/v1/driver/support-tickets",
+            post(support_tickets::driver_create),
+        )
+        .add(
+            "/api/v1/driver/support-tickets/{ticket_id}",
+            get(support_tickets::driver_get),
+        )
+        .add(
+            "/api/v1/driver/support-tickets/{ticket_id}/messages",
+            get(support_tickets::driver_messages),
+        )
+        .add(
+            "/api/v1/driver/support-tickets/{ticket_id}/messages",
+            post(support_tickets::driver_reply),
+        )
+        .add(
+            "/api/v1/driver/support-tickets/{ticket_id}/reopen",
+            post(support_tickets::driver_reopen),
+        )
 }
 
 pub fn trip_dispatch_routes() -> Routes {

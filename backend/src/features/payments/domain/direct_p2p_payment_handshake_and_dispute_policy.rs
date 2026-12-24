@@ -176,7 +176,8 @@ async fn answer_payment(
         )?;
         if matches!(trip.settlement_method.as_str(), "onepay" | "local_transfer") {
             if let Some(proof_ref) = proof_image_ref {
-                validation::verify_transfer_proof_file(&tx, proof_ref, actor_user_id, &trip.id).await?;
+                validation::verify_transfer_proof_file(&tx, proof_ref, actor_user_id, &trip.id)
+                    .await?;
             }
         }
     }

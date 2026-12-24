@@ -16,7 +16,7 @@ export class SystemDriveApiTransportError extends Error {
   public readonly payload?: ApiErrorEnvelopeDTO;
 
   public constructor(status: number, payload?: ApiErrorEnvelopeDTO) {
-    super(payload?.message ?? `System Drive API request failed with HTTP ${status}`);
+    super(payload?.message ?? `Darb API request failed with HTTP ${status}`);
     this.name = 'SystemDriveApiTransportError';
     this.status = status;
     this.payload = payload;

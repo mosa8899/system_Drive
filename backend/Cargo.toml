@@ -1,8 +1,10 @@
-﻿[package]
+[package]
 name = "system-drive-backend"
+description = "Darb backend API (Loco.rs + SeaORM + SQLite)"
 version = "0.1.0"
 edition = "2021"
 publish = false
+license = "MIT"
 
 [[bin]]
 name = "system-drive-backend"

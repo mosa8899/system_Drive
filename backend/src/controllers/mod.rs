@@ -12,16 +12,14 @@ pub mod administrative_break_policy_management;
 pub mod administrative_settings_management;
 #[path = "../features/authentication/controllers/auth/mod.rs"]
 pub mod auth;
+#[path = "../features/support/controllers/customer_and_driver_support_ticket_operations.rs"]
+pub mod customer_and_driver_support_ticket_operations;
+#[path = "../features/trips/controllers/customer_and_driver_trip_operational_actions.rs"]
+pub mod customer_and_driver_trip_operational_actions;
 #[path = "../features/trips/controllers/customer_trip_creation.rs"]
 pub mod customer_trip_creation;
 #[path = "../features/trips/controllers/customer_trip_tracking_and_history.rs"]
 pub mod customer_trip_tracking_and_history;
-#[path = "../features/trips/controllers/customer_and_driver_trip_operational_actions.rs"]
-pub mod customer_and_driver_trip_operational_actions;
-#[path = "../features/support/controllers/customer_and_driver_support_ticket_operations.rs"]
-pub mod customer_and_driver_support_ticket_operations;
-#[path = "../features/notifications/controllers/native_push_device_registration.rs"]
-pub mod native_push_device_registration;
 #[path = "../features/payments/controllers/direct_p2p_payment_handshake_actions.rs"]
 pub mod direct_p2p_payment_handshake_actions;
 #[path = "../features/dispatch/controllers/driver_dispatch_offers.rs"]
@@ -37,7 +35,11 @@ pub mod driver_trip_tracking_and_history;
 #[path = "../features/driver/controllers/driver_vehicle_change_requests.rs"]
 pub mod driver_vehicle_change_requests;
 pub mod error;
+#[path = "../features/files/controllers/file_object_upload_operations.rs"]
+pub mod file_object_upload_operations;
 pub mod health;
+#[path = "../features/notifications/controllers/native_push_device_registration.rs"]
+pub mod native_push_device_registration;
 pub mod routes;
 #[path = "../features/subscriptions/controllers/subscription_plan_catalog_management.rs"]
 pub mod subscription_plan_catalog_management;
@@ -45,7 +47,5 @@ pub mod subscription_plan_catalog_management;
 pub mod trip_conversation;
 #[path = "../features/catalog/controllers/vehicle_catalog_pricing.rs"]
 pub mod vehicle_catalog_pricing;
-#[path = "../features/files/controllers/file_object_upload_operations.rs"]
-pub mod file_object_upload_operations;
 
 pub use error::StandardError;

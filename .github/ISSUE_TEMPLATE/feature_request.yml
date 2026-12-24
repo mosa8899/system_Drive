@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest an improvement or a new capability
+title: "feat: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or need
+      description: What problem would this solve, and for whom (rider, driver, admin, operator)?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Area
+      options:
+        - backend / dispatch / matching
+        - payments / disputes
+        - KYC / subscriptions
+        - client-app
+        - driver-app
+        - admin-dashboard
+        - developer experience / docs
+        - other
+    validations:
+      required: true
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Project principles
+      options:
+        - label: This does not introduce platform commission or custody of ride fares
+        - label: This preserves server-side authorization

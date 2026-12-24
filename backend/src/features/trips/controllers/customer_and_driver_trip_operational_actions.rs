@@ -5,13 +5,20 @@
 
 use std::collections::HashSet;
 
-use axum::{extract::{Path, State}, http::HeaderMap, response::IntoResponse, Json};
+use axum::{
+    extract::{Path, State},
+    http::HeaderMap,
+    response::IntoResponse,
+    Json,
+};
 use loco_rs::app::AppContext;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    controllers::{auth::authentication_security_and_password_recovery as security, error::StandardError},
+    controllers::{
+        auth::authentication_security_and_password_recovery as security, error::StandardError,
+    },
     domain::customer_trip_operational_actions_policy::{self as policy, PanicIncidentDto},
     ws::TripEventHub,
 };
@@ -48,7 +55,14 @@ pub(crate) async fn create_customer_rating(
     Json(body): Json<TripRatingRequest>,
 ) -> Result<impl IntoResponse, StandardError> {
     let actor = customer(&ctx, &headers).await?;
-    policy::create_trip_rating(&ctx.db, &actor.id, &trip_id, body.rating, body.comment.as_deref()).await?;
+    policy::create_trip_rating(
+        &ctx.db,
+        &actor.id,
+        &trip_id,
+        body.rating,
+        body.comment.as_deref(),
+    )
+    .await?;
     Ok(Json(envelope(serde_json::json!({ "trip_id": trip_id }))))
 }
 
@@ -130,5 +144,8 @@ fn publish_panic_event(
 
 /// Creates the canonical per-request REST envelope.
 fn envelope<T: Serialize>(data: T) -> ApiEnvelope<T> {
-    ApiEnvelope { data, request_id: Uuid::new_v4().to_string() }
+    ApiEnvelope {
+        data,
+        request_id: Uuid::new_v4().to_string(),
+    }
 }

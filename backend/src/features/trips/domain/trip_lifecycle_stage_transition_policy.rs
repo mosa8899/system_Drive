@@ -71,9 +71,12 @@ async fn transition(
         TargetStage::Started => ("arrived", "in_progress"),
         TargetStage::Completed => ("in_progress", "completed"),
     };
-    // Read the trip inside the same transaction that performs the transition.
+    // Read the trip inside the same transaction that performs the transition
+    // and serialize concurrent mutations on SQLite's single-writer deployment.
     // This prevents two concurrent stage requests from both observing the
-    // previous state and emitting duplicate lifecycle events.
+    // previous state, racing on the first write, or emitting duplicate
+    // lifecycle events.
+    let _write_guard = crate::runtime::SQLITE_WRITE_LOCK.lock().await;
     let tx = ctx.db.begin().await.map_err(database_error)?;
     let trip = trips::Entity::find_by_id(trip_id)
         .one(&tx)

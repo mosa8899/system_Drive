@@ -3,7 +3,7 @@
 ## Overview
 
 This Tauri desktop application is the operational administration console for
-System Drive. It reads the canonical `/api/v1` admin surface, keeps sensitive
+Darb. It reads the canonical `/api/v1` admin surface, keeps sensitive
 actions behind server-side permission checks, and never becomes a second source
 of business rules.
 
