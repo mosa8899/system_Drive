@@ -40,6 +40,38 @@ The detailed product and domain rules live in
 
 ---
 
+## Open-source impact
+
+Darb is intended to be public infrastructure for local mobility, not a private
+walled garden:
+
+- **Drivers keep the fare.** The platform takes **no commission** on trips and
+  never holds ride money. Direct settlement and zero commission are enforced in
+  the data model, not just promised in the UI.
+- **Free during the pilot.** The product direction is free access for drivers.
+  The current backend requires either an active subscription or an active
+  exemption to go online; administrators grant exemptions during the pilot, and
+  paid MyPay activation is intentionally disabled.
+- **Fair matching, not pay-to-win.** Queue priority is based on H3 cell,
+  gender, vehicle type, and queue seniority. Drivers can take prayer, fuel,
+  lunch, and personal breaks without losing their place unfairly.
+- **Local ownership.** The MIT license lets drivers' cooperatives,
+  municipalities, and small operators self-host, translate, and adapt the
+  platform without permission or per-seat fees.
+- **Honest security defaults.** Server-side authorization, Argon2id password
+  hashing, JWT rotation with global revocation, encrypted in-trip chat,
+  signed file access, and append-only audits.
+- **Libya first.** The complexities of local phone numbers, Arabic RTL UI,
+  weak networks, and direct local settlement are first-class concerns. The
+  goal is a platform that starts in Libya and can be adapted by other local
+  markets.
+
+This is still a pre-release project: the backend is substantial, while the
+frontends, mobile packaging, and community adoption are early. We prefer an
+honest roadmap and real code over inflated claims.
+
+---
+
 ## Project status
 
 Darb is a **pre-release pilot** and a serious engineering work in progress, not a
